@@ -5,6 +5,7 @@ import {
   buildBuckets,
   formatClientCompactLink,
   formatClientLinkTag,
+  hasConfiguredTopologyCascade,
   isInfraServerClient,
   measuredRates,
   podColumns,
@@ -16,6 +17,7 @@ import {
   type TopoNode,
   type TopologyGroupBy,
 } from "./topologyTypes";
+import { buildCascadeHorizontalGraph, buildCascadeVerticalGraph } from "./topologyCascadeBuilder";
 
 interface ApBranchModel {
   ap: ApRadioNode;
@@ -257,6 +259,9 @@ function emitPod(
 }
 
 function buildDesktopHorizontalPodGraph(input: BuildGraphInput): TopologyGraphResult {
+  if (hasConfiguredTopologyCascade(input.snap.topologyLayout)) {
+    return buildCascadeHorizontalGraph(input);
+  }
   const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed } = input;
   const nodes: TopoNode[] = [];
   const edges: TopoEdge[] = [];
@@ -449,6 +454,9 @@ function buildDesktopHorizontalPodGraph(input: BuildGraphInput): TopologyGraphRe
 }
 
 function buildDesktopVerticalPodGraph(input: BuildGraphInput): TopologyGraphResult {
+  if (hasConfiguredTopologyCascade(input.snap.topologyLayout)) {
+    return buildCascadeVerticalGraph(input);
+  }
   const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed } = input;
   const nodes: TopoNode[] = [];
   const edges: TopoEdge[] = [];

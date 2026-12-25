@@ -7,6 +7,8 @@ export type GlyphKind =
   | "gateway"
   | "ap"
   | "mesh"
+  | "switch"
+  | "hypervisor"
   | "proxy-node"
   | "docker"
   | "drive"
@@ -429,6 +431,66 @@ export function HardwareGlyph({
               strokeWidth="1.35"
               strokeLinecap="round"
             />
+          </svg>
+        );
+
+      case "switch":
+      case "network-switch":
+        return (
+          <svg viewBox="0 0 56 44" className="h-10 w-12 drop-shadow-[0_3px_5px_rgba(15,23,42,0.18)]" aria-label={tr("网络交换机")}>
+            <defs>
+              <linearGradient id="hgSwitchBody" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#e2e8f0" />
+                <stop offset="55%" stopColor="#cbd5e1" />
+                <stop offset="100%" stopColor="#94a3b8" />
+              </linearGradient>
+              <linearGradient id="hgSwitchFace" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#1e293b" />
+                <stop offset="100%" stopColor="#0f172a" />
+              </linearGradient>
+            </defs>
+            <path d="M8 13 H48 L52 18 H4 Z" fill="url(#hgSwitchBody)" stroke="#64748b" strokeWidth="0.7" strokeLinejoin="round" />
+            <rect x="4" y="18" width="48" height="14" rx="2" fill="url(#hgSwitchFace)" stroke="#475569" strokeWidth="0.8" />
+            <circle cx="8" cy="22.5" r="1.2" fill="#22c55e" />
+            <circle cx="8" cy="27.5" r="1" fill="#38bdf8" />
+            {[12, 16.5, 21, 25.5, 30, 34.5, 39].map((x, idx) => (
+              <g key={x}>
+                <rect x={x} y="22.5" width="3.4" height="5.5" rx="0.6" fill="#020617" stroke="#475569" strokeWidth="0.45" />
+                <circle cx={x + 1.7} cy="21" r="0.65" fill={idx < 4 ? "#22c55e" : "#475569"} />
+              </g>
+            ))}
+            <rect x="44.5" y="21.5" width="4.8" height="7" rx="0.8" fill="#0c4a6e" stroke="#38bdf8" strokeWidth="0.7" />
+            <circle cx="46.9" cy="20.2" r="0.7" fill="#38bdf8" />
+          </svg>
+        );
+
+      case "hypervisor":
+        return (
+          <svg viewBox="0 0 48 48" className="h-10 w-10 drop-shadow-[0_3px_6px_rgba(15,23,42,0.2)]" aria-label={tr("虚拟化宿主机")}>
+            <defs>
+              <linearGradient id="hgHvBlade" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#334155" />
+                <stop offset="100%" stopColor="#0f172a" />
+              </linearGradient>
+              <linearGradient id="hgHvBadge" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#006fff" />
+                <stop offset="100%" stopColor="#38bdf8" />
+              </linearGradient>
+            </defs>
+            <rect x="5" y="7" width="38" height="9" rx="2" fill="url(#hgHvBlade)" stroke="#475569" strokeWidth="0.8" />
+            <line x1="9" y1="11.5" x2="22" y2="11.5" stroke="#64748b" strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="34.5" cy="11.5" r="1.2" fill="#22c55e" />
+            <circle cx="38.5" cy="11.5" r="1.2" fill="#38bdf8" />
+            <rect x="5" y="18.5" width="38" height="9" rx="2" fill="url(#hgHvBlade)" stroke="#475569" strokeWidth="0.8" />
+            <line x1="9" y1="23" x2="22" y2="23" stroke="#64748b" strokeWidth="1.2" strokeLinecap="round" />
+            <circle cx="34.5" cy="23" r="1.2" fill="#22c55e" />
+            <rect x="5" y="30" width="28" height="9" rx="2" fill="url(#hgHvBlade)" stroke="#475569" strokeWidth="0.8" />
+            <line x1="9" y1="34.5" x2="20" y2="34.5" stroke="#64748b" strokeWidth="1.2" strokeLinecap="round" />
+            <rect x="28" y="29" width="15" height="12" rx="2.5" fill="url(#hgHvBadge)" stroke="#ffffff" strokeWidth="0.9" />
+            <rect x="31" y="32" width="4" height="2.6" rx="0.6" fill="#ffffff" />
+            <rect x="36" y="32" width="4" height="2.6" rx="0.6" fill="#bae6fd" />
+            <rect x="31" y="35.6" width="4" height="2.6" rx="0.6" fill="#bae6fd" />
+            <rect x="36" y="35.6" width="4" height="2.6" rx="0.6" fill="#ffffff" />
           </svg>
         );
 

@@ -184,10 +184,13 @@ func (a *Agent) publishTelemetryLocked() {
 	a.wireless.mu.Lock()
 	radios := append([]RadioTelemetry(nil), a.wireless.cachedRadios...)
 	a.wireless.mu.Unlock()
+	site := a.siteConfig()
+	apNodes := buildAPNodesTelemetry(site, clients, ports, radios)
 	snap := TelemetrySnapshot{
 		Mode:           "live",
 		Timestamp:      time.Now().UnixMilli(),
-		APNodes:        buildAPNodesTelemetry(a.siteConfig(), clients, ports, radios),
+		APNodes:        apNodes,
+		TopologyLayout: buildTopologyLayoutTelemetry(site, clients, apNodes, sys),
 		System:         sys,
 		Ports:          ports,
 		Disks:          disks,

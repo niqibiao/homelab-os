@@ -7,7 +7,7 @@ import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
 import { HomeFloorplan } from "../HomeFloorplan";
 import { UniFiFlowTopology, type TopologyGroupBy } from "../UniFiFlowTopology";
-import { isApNodeClient } from "../../features/topology/topologyGraph";
+import { isTopologyBackboneClient } from "../../features/topology/topologyGraph";
 import { CapsuleSeg, UniFiCheckbox } from "./UniFiPrimitives";
 
 export type TopologySubTab = "flow" | "floorplan";
@@ -17,6 +17,8 @@ const BASE_SNAP = createLiveBaseSnapshot();
 const selectTopologySlice = (s: TelemetryState) => ({
   router: s.snap.router,
   apNodes: s.snap.apNodes,
+  topologyLayout: s.snap.topologyLayout,
+  mihomo: s.snap.mihomo,
   clients: s.snap.clients,
   flows: s.snap.flows,
   ports: s.snap.ports,
@@ -55,8 +57,8 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
   const [onlyActiveRate, setOnlyActiveRate] = useState(false);
 
   const nonInfraClients = useMemo(
-    () => snap.clients.filter((c) => !isApNodeClient(c, snap.apNodes)),
-    [snap.clients, snap.apNodes],
+    () => snap.clients.filter((c) => !isTopologyBackboneClient(c, snap.apNodes, snap.topologyLayout)),
+    [snap.clients, snap.apNodes, snap.topologyLayout],
   );
 
   const counts = useMemo(() => {
@@ -99,7 +101,7 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
     if (!selectedApId) return snap;
     return {
       ...snap,
-      clients: snap.clients.filter((c) => isApNodeClient(c, snap.apNodes) || c.uplinkNodeId === selectedApId),
+      clients: snap.clients.filter((c) => isTopologyBackboneClient(c, snap.apNodes, snap.topologyLayout) || c.uplinkNodeId === selectedApId),
     };
   }, [snap, selectedApId]);
 

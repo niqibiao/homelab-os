@@ -119,13 +119,18 @@ function TopologyPodLayer({
       {pods.map((pod) => {
         const isIdle = (pod.rxMbps ?? 0) + (pod.txMbps ?? 0) <= 0.00005;
         const dimmed = spot && !spot.nodes.has(pod.id);
+        const isHv = pod.accent === "hypervisor";
         return (
           <div
             key={pod.id}
             style={{ left: pod.x, top: pod.y, width: pod.w, height: pod.h }}
             data-spot={spot ? (spot.nodes.has(pod.id) ? "on" : "off") : undefined}
-            className={`observe-spot-node absolute rounded-[var(--u5-r-panel)] border bg-[color-mix(in_srgb,var(--u5-subtle)_74%,var(--u5-surface))] transition-opacity ${
-              dimmed ? "border-[var(--u5-hairline)]" : "border-[var(--u5-border)]"
+            className={`observe-spot-node absolute rounded-[var(--u5-r-panel)] border transition-opacity ${
+              isHv
+                ? "bg-[color-mix(in_srgb,var(--u5-blue-soft)_28%,var(--u5-subtle))]"
+                : "bg-[color-mix(in_srgb,var(--u5-subtle)_74%,var(--u5-surface))]"
+            } ${
+              dimmed ? "border-[var(--u5-hairline)]" : isHv ? "border-[color-mix(in_srgb,var(--u5-blue)_28%,var(--u5-border))]" : "border-[var(--u5-border)]"
             }`}
           >
             <button
@@ -133,19 +138,33 @@ function TopologyPodLayer({
               onClick={() => onToggleCollapse(pod.collapsibleKey)}
               title={pod.collapsed ? tr("展开 {0} ({1} 台)", pod.title, pod.count) : tr("折叠 {0}", pod.title)}
               className={`flex w-full items-center justify-between gap-2 px-3 text-left transition-colors hover:bg-[var(--u5-hover)] ${
-                pod.collapsed ? "h-full rounded-[var(--u5-r-panel)]" : "h-[36px] rounded-t-[var(--u5-r-panel)]"
+                pod.collapsed ? "h-full rounded-[var(--u5-r-panel)]" : isHv ? "h-[42px] rounded-t-[var(--u5-r-panel)]" : "h-[36px] rounded-t-[var(--u5-r-panel)]"
               }`}
             >
               <span className="flex min-w-0 items-center gap-2">
-                <span
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
-                  style={{ backgroundColor: pod.color }}
-                >
-                  <BadgeIcon icon={pod.icon} badge={pod.title} />
-                </span>
+                {pod.glyphKind ? (
+                  <span className="shrink-0">
+                    <UnifiedHardwareGlyph kind={pod.glyphKind} size="xs" />
+                  </span>
+                ) : (
+                  <span
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                    style={{ backgroundColor: pod.color }}
+                  >
+                    <BadgeIcon icon={pod.icon} badge={pod.title} />
+                  </span>
+                )}
                 <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
                   {pod.title}
                 </span>
+                {isHv && (
+                  <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${pod.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
+                )}
+                {pod.subtitle && (
+                  <span className="u5-mono shrink-0 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                    {pod.subtitle}
+                  </span>
+                )}
                 <span className="u5-mono shrink-0 rounded-full bg-[var(--u5-surface)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-ink-2)]">
                   {pod.count}
                 </span>
@@ -241,10 +260,15 @@ function TopologyBackboneCard({
             </span>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
-          {node.subtitle && (
-            <span className="u5-mono mt-0.5 max-w-full shrink-0 truncate leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-              {node.subtitle}
-            </span>
+          {(node.subtitle || node.portLabel) && (
+            <div className="u5-mono mt-0.5 flex max-w-full shrink-0 items-center justify-center gap-1 leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+              {node.subtitle && <span className="truncate">{node.subtitle}</span>}
+              {node.portLabel && (
+                <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 font-semibold text-[var(--u5-blue)]">
+                  {node.portLabel}
+                </span>
+              )}
+            </div>
           )}
           <div className="u5-mono mt-0.5 flex shrink-0 items-center gap-1.5 whitespace-nowrap leading-tight text-[length:var(--u5-fs-xs)]">
             <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
@@ -290,6 +314,8 @@ function TopologyClientCard({
   const selected = Boolean(node.clientId && spotlightId === node.clientId);
   const dotClass = node.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]";
 
+  const clickable = Boolean(node.clientId);
+
   return (
     <div
       style={{ left: node.x, top: node.y, width: cardW, height: cardH }}
@@ -298,6 +324,7 @@ function TopologyClientCard({
     >
       <button
         type="button"
+        disabled={!clickable}
         onClick={() => {
           if (node.clientId && onSpotlight) {
             onSpotlight(spotlightId === node.clientId ? null : node.clientId);
@@ -306,10 +333,14 @@ function TopologyClientCard({
           }
         }}
         aria-pressed={node.clientId && onSpotlight ? selected : undefined}
-        className={`flex h-full w-full items-center gap-2 rounded-[var(--u5-r-sm)] border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+        className={`flex h-full w-full items-center gap-2 rounded-[var(--u5-r-sm)] border px-2 py-1.5 text-left transition-colors ${
+          clickable ? "cursor-pointer" : "cursor-default"
+        } ${
           selected
             ? "border-[var(--u5-blue)] bg-[var(--u5-selected)]"
-            : "border-[var(--u5-hairline)] bg-[var(--u5-surface)] hover:border-[var(--u5-blue)]"
+            : node.featured
+              ? "border-[color-mix(in_srgb,var(--u5-blue)_45%,var(--u5-border))] bg-[color-mix(in_srgb,var(--u5-blue-soft)_38%,var(--u5-surface))]"
+              : "border-[var(--u5-hairline)] bg-[var(--u5-surface)] hover:border-[var(--u5-blue)]"
         }`}
       >
         <div className="shrink-0">
@@ -320,6 +351,11 @@ function TopologyClientCard({
             <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
               {node.title}
             </span>
+            {node.roleBadge && (
+              <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-blue)]">
+                {node.roleBadge}
+              </span>
+            )}
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
           <div className="u5-mono flex min-w-0 items-center gap-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
@@ -377,7 +413,14 @@ export function TopologyNodeOverlay({
         <TopologyPodLayer pods={pods} spot={spot} onToggleCollapse={onToggleCollapse} />
         {nodes.map((node) => {
           if (node.kind === "ssid") return null;
-          if (node.kind === "isp" || node.kind === "gateway" || node.kind === "ap" || node.kind === "mesh") {
+          if (
+            node.kind === "isp" ||
+            node.kind === "gateway" ||
+            node.kind === "ap" ||
+            node.kind === "mesh" ||
+            node.kind === "switch" ||
+            node.kind === "hypervisor"
+          ) {
             return (
               <TopologyBackboneCard
                 key={node.id}

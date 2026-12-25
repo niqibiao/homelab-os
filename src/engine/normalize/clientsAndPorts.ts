@@ -84,6 +84,9 @@ export function inferDeviceProfile(
   if (/\b(?:router|ap|miwifi)\b|无线\s*ap/.test(s)) {
     return { kind: "router-ap", zone: "internal", model: tr("无线 AP") };
   }
+  if ((/交换机|\bmanaged switch\b|\bnetwork switch\b/.test(s)) && !/墙面|无线开关|双开|三开|单开/.test(s)) {
+    return { kind: "network-switch", zone: "internal", model: tr("网络交换机") };
+  }
 
   // Specific appliances before vendor and general text hints
   const appliance = (kind: DeviceKind, model: string) => ({ kind, zone: "iot" as const, model, smartName: model });
@@ -233,7 +236,9 @@ export function normalizeClients(
     const model = typeof c.model === "string" ? c.model.trim() : "";
     const rawDisplay = alias || hostname || ip;
     let inferred = inferDeviceProfile(model || rawDisplay, model ? "" : hostname, mac, ip);
-    if (model && ["pc-tower", "iot", "appliance"].includes(inferred.kind)) {
+    if (cleanStr(c.role).toLowerCase() === "switch") {
+      inferred = { kind: "network-switch", zone: "internal", model: tr("网络交换机") };
+    } else if (model && ["pc-tower", "iot", "appliance"].includes(inferred.kind)) {
       const fallback = inferDeviceProfile(rawDisplay, hostname, mac, ip);
       if (fallback.kind !== "pc-tower") inferred = fallback;
     }

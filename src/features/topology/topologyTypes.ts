@@ -1,5 +1,5 @@
 import { tr } from "../../i18n/index.ts";
-import type { ApRadioNode, ClientDevice, DeviceKind, NetworkSnapshot } from "../../types/network";
+import type { ApRadioNode, ClientDevice, DeviceKind, NetworkSnapshot, TopologyLayout } from "../../types/network";
 import { formatClientRate } from "../../engine/formatters";
 
 export type TopologyGroupBy = "type" | "link";
@@ -68,7 +68,10 @@ export interface TopoNode {
   badge?: string;
   badgeColor?: string;
   badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi" | "server";
-  kind: "isp" | "gateway" | "ap" | "mesh" | "ssid" | DeviceKind;
+  roleBadge?: string;
+  featured?: boolean;
+  portLabel?: string;
+  kind: "isp" | "gateway" | "ap" | "mesh" | "switch" | "hypervisor" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
   txMbps?: number;
@@ -82,9 +85,13 @@ export interface TopoClusterPod {
   id: string;
   collapsibleKey: string;
   title: string;
+  subtitle?: string;
   count: number;
   color: string;
   icon?: TopoNode["badgeIcon"];
+  glyphKind?: "hypervisor" | "switch";
+  hostClientId?: string;
+  accent?: "hypervisor";
   x: number;
   y: number;
   w: number;
@@ -131,6 +138,10 @@ export interface BuildGraphInput {
   collapsed: Record<string, boolean>;
   narrow: boolean;
   orientation: "horizontal" | "vertical";
+  filterQuery?: string;
+  bandFilter?: "all" | "wired" | "5g" | "2.4g" | "iot";
+  showOnline?: boolean;
+  onlyActiveRate?: boolean;
 }
 
 const PERSONAL_KINDS = new Set<DeviceKind>([
@@ -279,6 +290,42 @@ export function isApNodeClient(c: ClientDevice, apNodes?: ApRadioNode[]): boolea
   );
 }
 
+export function hasConfiguredTopologyCascade(layout?: TopologyLayout): boolean {
+  if (!layout) return false;
+  return Boolean(
+    layout.primaryRouter ||
+      (layout.switches && layout.switches.length > 0) ||
+      (layout.virtualizationHosts && layout.virtualizationHosts.length > 0),
+  );
+}
+
+function matchesTopoRef(c: ClientDevice, ref?: { mac?: string; ip?: string }): boolean {
+  if (!ref) return false;
+  const m = (ref.mac || "").trim().toLowerCase();
+  const cMac = (c.mac || "").trim().toLowerCase();
+  if (m && cMac && m === cMac) return true;
+  const ip = (ref.ip || "").trim();
+  const cIp = (c.ip || "").trim();
+  if (ip && cIp && ip === cIp) {
+    if (m && cMac && m !== cMac) return false;
+    return true;
+  }
+  return false;
+}
+
+export function isTopologyBackboneClient(
+  c: ClientDevice,
+  apNodes?: ApRadioNode[],
+  layout?: TopologyLayout,
+): boolean {
+  if (isApNodeClient(c, apNodes)) return true;
+  if (!layout) return false;
+  if (matchesTopoRef(c, layout.primaryRouter)) return true;
+  if (layout.switches?.some((sw) => matchesTopoRef(c, sw))) return true;
+  if (layout.virtualizationHosts?.some((vh) => matchesTopoRef(c, vh))) return true;
+  return false;
+}
+
 export function isInfraServerClient(c: ClientDevice): boolean {
   const role = (c.role || "").trim().toLowerCase();
   if (role && INFRA_ROLES.has(role)) return true;
@@ -311,11 +358,12 @@ export function filterTopologyClients(
     bandFilter: "all" | "wired" | "5g" | "2.4g" | "iot";
     query: string;
     apNodes?: ApRadioNode[];
+    topologyLayout?: TopologyLayout;
   },
 ) {
   const q = opts.query.trim().toLowerCase();
   return clients
-    .filter((c) => (c.online ? opts.showOnline : opts.showOffline) && !isApNodeClient(c, opts.apNodes))
+    .filter((c) => (c.online ? opts.showOnline : opts.showOffline) && !isTopologyBackboneClient(c, opts.apNodes, opts.topologyLayout))
     .filter((c) => {
       if (opts.onlyActiveRate) {
         const rateSum =

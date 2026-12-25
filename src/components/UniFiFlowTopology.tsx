@@ -188,15 +188,30 @@ export function FlowTree({
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
   const onlineClients = useMemo(
-    () => filterTopologyClients(snap.clients, { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query, apNodes: snap.apNodes }),
-    [snap.clients, snap.apNodes, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
+    () => filterTopologyClients(snap.clients, { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query, apNodes: snap.apNodes, topologyLayout: snap.topologyLayout }),
+    [snap.clients, snap.apNodes, snap.topologyLayout, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
   );
 
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);
 
   const { nodes, edges, pods, spotEdges, canvasW, canvasH } = useMemo(
-    () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation }),
-    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation],
+    () =>
+      buildTopologyGraph({
+        snap,
+        groupBy,
+        livingGroups,
+        wiredDirect,
+        bedroomClients,
+        onlineCount: onlineClients.length,
+        collapsed,
+        narrow,
+        orientation,
+        filterQuery: query,
+        bandFilter,
+        showOnline,
+        onlyActiveRate,
+      }),
+    [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation, query, bandFilter, showOnline, onlyActiveRate],
   );
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;

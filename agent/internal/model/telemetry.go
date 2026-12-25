@@ -345,12 +345,77 @@ type APNodeTelemetry struct {
 	Online            bool   `json:"online"`
 }
 
+type TopologyPrimaryRouterTelemetry struct {
+	ID         string `json:"id"`
+	APNodeID   string `json:"apNodeId,omitempty"`
+	Name       string `json:"name,omitempty"`
+	Model      string `json:"model,omitempty"`
+	IP         string `json:"ip,omitempty"`
+	MAC        string `json:"mac,omitempty"`
+	Role       string `json:"role,omitempty"`
+	Uplink     string `json:"uplink,omitempty"`
+	Channel5g  string `json:"channel5g,omitempty"`
+	Channel24g string `json:"channel24g,omitempty"`
+	Online     bool   `json:"online"`
+}
+
+type TopologySwitchTelemetry struct {
+	ID              string   `json:"id"`
+	Name            string   `json:"name,omitempty"`
+	Model           string   `json:"model,omitempty"`
+	IP              string   `json:"ip,omitempty"`
+	MAC             string   `json:"mac,omitempty"`
+	Uplink          string   `json:"uplink,omitempty"`
+	UplinkPortLabel string   `json:"uplinkPortLabel,omitempty"`
+	Online          bool     `json:"online"`
+	RxMbps          *float64 `json:"rxMbps,omitempty"`
+	TxMbps          *float64 `json:"txMbps,omitempty"`
+}
+
+type TopologyVirtualMemberTelemetry struct {
+	Name        string `json:"name,omitempty"`
+	IP          string `json:"ip,omitempty"`
+	MAC         string `json:"mac,omitempty"`
+	Role        string `json:"role,omitempty"`
+	SelfGateway bool   `json:"selfGateway,omitempty"`
+	Online      bool   `json:"online"`
+}
+
+type TopologyVirtualizationHostTelemetry struct {
+	ID              string                           `json:"id"`
+	Name            string                           `json:"name,omitempty"`
+	Model           string                           `json:"model,omitempty"`
+	IP              string                           `json:"ip,omitempty"`
+	MAC             string                           `json:"mac,omitempty"`
+	Uplink          string                           `json:"uplink,omitempty"`
+	UplinkPortLabel string                           `json:"uplinkPortLabel,omitempty"`
+	Online          bool                             `json:"online"`
+	Members         []TopologyVirtualMemberTelemetry `json:"members,omitempty"`
+}
+
+type TopologyWiredAttachmentTelemetry struct {
+	MAC       string `json:"mac,omitempty"`
+	IP        string `json:"ip,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Uplink    string `json:"uplink"`
+	PortLabel string `json:"portLabel,omitempty"`
+}
+
+type TopologyLayoutTelemetry struct {
+	PrimaryRouter       *TopologyPrimaryRouterTelemetry       `json:"primaryRouter,omitempty"`
+	Switches            []TopologySwitchTelemetry             `json:"switches,omitempty"`
+	VirtualizationHosts []TopologyVirtualizationHostTelemetry `json:"virtualizationHosts,omitempty"`
+	WiredAttachments    []TopologyWiredAttachmentTelemetry    `json:"wiredAttachments,omitempty"`
+	DefaultWiredUplink  string                                `json:"defaultWiredUplink,omitempty"`
+}
+
 type TelemetrySnapshot struct {
-	ActiveApps *ActiveAppsSummary `json:"activeApps,omitempty"`
-	Traffic24h *TrafficTotals     `json:"traffic24h,omitempty"`
-	WANRates   []RateSample       `json:"wanRates"`
-	WANHours   []WANHour          `json:"wanHours"`
-	APNodes    []APNodeTelemetry  `json:"apNodes,omitempty"`
+	ActiveApps     *ActiveAppsSummary       `json:"activeApps,omitempty"`
+	Traffic24h     *TrafficTotals           `json:"traffic24h,omitempty"`
+	WANRates       []RateSample             `json:"wanRates"`
+	WANHours       []WANHour                `json:"wanHours"`
+	APNodes        []APNodeTelemetry        `json:"apNodes,omitempty"`
+	TopologyLayout *TopologyLayoutTelemetry `json:"topologyLayout,omitempty"`
 	Mode       string             `json:"mode"`
 	Compact    bool               `json:"compact,omitempty"`
 	Timestamp  int64              `json:"timestamp"`

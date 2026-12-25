@@ -31,6 +31,7 @@ export type DeviceKind =
   | "homepod"
   | "router-ap"
   | "mesh-ap"
+  | "network-switch"
   | "pc-tower"
   | "laptop"
   | "ethernet-adapter"
@@ -146,6 +147,70 @@ export interface ApRadioNode {
 }
 
 export type MeshNode = ApRadioNode;
+
+export interface TopologyPrimaryRouter {
+  id: string;
+  apNodeId?: string;
+  name?: string;
+  model?: string;
+  ip?: string;
+  mac?: string;
+  role?: string;
+  uplink?: string;
+  channel5g?: string;
+  channel24g?: string;
+  online: boolean;
+}
+
+export interface TopologySwitch {
+  id: string;
+  name?: string;
+  model?: string;
+  ip?: string;
+  mac?: string;
+  uplink?: string;
+  uplinkPortLabel?: string;
+  online: boolean;
+  rxMbps?: number;
+  txMbps?: number;
+}
+
+export interface TopologyVirtualMember {
+  name?: string;
+  ip?: string;
+  mac?: string;
+  role?: string;
+  selfGateway?: boolean;
+  online: boolean;
+}
+
+export interface TopologyVirtualizationHost {
+  id: string;
+  name?: string;
+  model?: string;
+  ip?: string;
+  mac?: string;
+  uplink?: string;
+  uplinkPortLabel?: string;
+  online: boolean;
+  members?: TopologyVirtualMember[];
+}
+
+export interface TopologyWiredAttachment {
+  mac?: string;
+  ip?: string;
+  name?: string;
+  uplink: string;
+  portLabel?: string;
+}
+
+export interface TopologyLayout {
+  primaryRouter?: TopologyPrimaryRouter;
+  switches?: TopologySwitch[];
+  virtualizationHosts?: TopologyVirtualizationHost[];
+  wiredAttachments?: TopologyWiredAttachment[];
+  defaultWiredUplink?: string;
+}
 
 export interface FanTelemetry {
   available: boolean;
@@ -498,6 +563,7 @@ export interface NetworkSnapshot {
     publicState: string;
   };
   apNodes: ApRadioNode[];
+  topologyLayout?: TopologyLayout;
   mihomo: {
     rates: RateSample[];
     proxyRates: RateSample[];

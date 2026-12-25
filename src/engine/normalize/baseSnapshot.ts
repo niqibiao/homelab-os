@@ -10,6 +10,7 @@ import type {
   NetworkSnapshot,
   StorageDrive,
   TailscaleRouterStatus,
+  TopologyLayout,
 } from "../../types/network.ts";
 
 export const ACTIVE_APPS_MAX = 8;
@@ -171,6 +172,7 @@ export interface LiveTelemetryPayload {
     clientsWired?: number;
     online?: boolean;
   }>;
+  topologyLayout?: TopologyLayout;
   system: {
     host: string;
     osVersion: string;

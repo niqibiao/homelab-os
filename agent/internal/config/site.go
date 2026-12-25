@@ -94,8 +94,9 @@ type SiteConfig struct {
 	ProxyView       ProxyViewConfig          `json:"proxyView,omitempty"`
 	LANDiscovery    LANDiscoveryConfig       `json:"lanDiscovery,omitempty"`
 	KnownHosts      []KnownHost              `json:"knownHosts,omitempty"`
-	PublicIP        PublicIPConfig           `json:"publicIp,omitempty"`
-	TailscaleRouters []TailscaleRouter       `json:"tailscaleRouters,omitempty"`
+	PublicIP         PublicIPConfig        `json:"publicIp,omitempty"`
+	TailscaleRouters []TailscaleRouter     `json:"tailscaleRouters,omitempty"`
+	TopologyLayout   *TopologyLayoutConfig `json:"topologyLayout,omitempty"`
 
 	// Fail-closed corruption markers populated when site.json exists on disk
 	// but fails to read or parse. Never serialized.
@@ -292,6 +293,7 @@ func (s *SiteConfig) normalize() {
 	}
 	s.normalizeStorage()
 	s.normalizeSingleArm()
+	s.normalizeTopologyLayout()
 	// Longer keys match before shorter substrings (e.g. "master-bath" before "master").
 	sort.Slice(s.roomKeysSorted, func(i, j int) bool {
 		if len(s.roomKeysSorted[i]) != len(s.roomKeysSorted[j]) {

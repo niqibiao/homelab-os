@@ -20,12 +20,14 @@ import {
   filterTopologyClients,
   formatClientLinkTag,
   groupTopologyClients,
+  hasConfiguredTopologyCascade,
   measuredRates,
   rateLabel,
   resolveGatewayTitle,
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
+import { MobileCascadeTopology } from "./MobileCascadeTopology";
 
 export interface MobileTopologyTreeProps {
   snap: NetworkSnapshot;
@@ -316,7 +318,14 @@ function MobileApBranchCard({
   );
 }
 
-export function MobileTopologyTree({
+export function MobileTopologyTree(props: MobileTopologyTreeProps) {
+  if (hasConfiguredTopologyCascade(props.snap.topologyLayout)) {
+    return <MobileCascadeTopology {...props} groupBy={props.groupBy ?? "type"} />;
+  }
+  return <MobileDefaultTopologyTree {...props} />;
+}
+
+function MobileDefaultTopologyTree({
   snap,
   groupBy = "type",
   bandFilter,

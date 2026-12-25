@@ -117,3 +117,98 @@ test("desktop topology renders multi-column pods without 1220px clipping and exc
   assert.equal(iotLeafXs.size, 3, "9-device 2.4G pod must arrange across 3 distinct X columns");
   assert.ok(graph.spotEdges.length > graph.edges.length, "spotlight edges must include pod members");
 });
+
+test("physical cascade topology roots at primary router, deduplicates switches/hypervisors, pins selfGateway, and keeps unknown wired devices", () => {
+  const mkClient = (i, extra) => ({
+    id: `c-${i}`, name: `Device-${i}`, hostname: `dev-${i}`, model: "", mac: `02:00:00:00:00:${String(i).padStart(2, "0")}`,
+    ip: `192.0.2.${i}`, fixedIp: false, localDns: "--", zone: "internal", kind: "pc-tower", online: true,
+    historyRx: [], policy: "rule", topApps: [], blockedAdsToday: 0, ...extra,
+  });
+  const apNodes = [{
+    id: "ap-main", name: "Primary-Router", model: "Router-AX", location: "", ip: "192.0.2.1", mac: "02:00:00:00:01:01",
+    backhaul: "ETH", channel5g: "CH 44 / 80 MHz", channel24g: "CH 8 / 20 MHz", clients5g: 3, clients24g: 9, clientsIot: 0, clientsWired: 0, online: true,
+  }];
+  const topologyLayout = {
+    primaryRouter: { id: "primary-router", apNodeId: "ap-main", name: "Primary-Router", ip: "192.0.2.1", mac: "02:00:00:00:01:01", channel5g: "CH 44 / 80 MHz", channel24g: "CH 8 / 20 MHz", online: true },
+    switches: [
+      { id: "sw-1", name: "Switch-L1", ip: "192.0.2.20", mac: "02:00:00:00:01:10", uplink: "primary-router", uplinkPortLabel: "2.5GbE", online: true },
+      { id: "sw-2", name: "Switch-L2", ip: "192.0.2.21", mac: "02:00:00:00:01:11", uplink: "sw-1", online: false },
+    ],
+    virtualizationHosts: [
+      {
+        id: "hv-1", name: "Hypervisor-1", ip: "192.0.2.30", mac: "02:00:00:00:01:20", uplink: "sw-2", online: true,
+        members: [
+          { name: "Side-GW", ip: "192.0.2.102", mac: "02:00:00:00:01:99", selfGateway: true, online: true },
+          ...Array.from({ length: 5 }, (_, i) => ({ name: `VM-${i + 1}`, ip: `192.0.2.${40 + i}`, mac: `02:00:00:00:02:${String(i).padStart(2, "0")}`, role: "server", online: true })),
+        ],
+      },
+    ],
+    wiredAttachments: [
+      { ip: "192.0.2.50", mac: "02:00:00:00:03:50", uplink: "primary-router", portLabel: "1GbE" },
+    ],
+    defaultWiredUplink: "sw-2",
+  };
+  const clients = [
+    mkClient(1, { ip: "192.0.2.1", mac: "02:00:00:00:01:01", name: "Primary-Router", band: "wired", uplinkNodeId: "router" }),
+    mkClient(20, { ip: "192.0.2.20", mac: "02:00:00:00:01:10", name: "Switch-L1", role: "switch", band: "wired", uplinkNodeId: "router" }),
+    mkClient(21, { ip: "192.0.2.21", mac: "02:00:00:00:01:11", name: "Switch-L2", role: "switch", band: "wired", uplinkNodeId: "router" }),
+    mkClient(30, { ip: "192.0.2.30", mac: "02:00:00:00:01:20", name: "Hypervisor-1", role: "hypervisor", band: "wired", uplinkNodeId: "router" }),
+    ...Array.from({ length: 5 }, (_, i) => mkClient(40 + i, { ip: `192.0.2.${40 + i}`, mac: `02:00:00:00:02:${String(i).padStart(2, "0")}`, name: `VM-${i + 1}`, role: "server", band: "wired", uplinkNodeId: "router" })),
+    mkClient(50, { ip: "192.0.2.50", mac: "02:00:00:00:03:50", name: "Direct-Box", band: "wired", uplinkNodeId: "router" }),
+    mkClient(60, { ip: "192.0.2.60", mac: "02:00:00:00:03:60", name: "Workstation-A", band: "wired", uplinkNodeId: "router" }),
+    mkClient(61, { ip: "192.0.2.61", mac: "02:00:00:00:03:61", name: "Unknown-Wired", band: "wired", uplinkNodeId: "router" }),
+    ...Array.from({ length: 3 }, (_, i) => mkClient(70 + i, { name: `Phone-${i}`, kind: "iphone", band: "5g", uplinkNodeId: "ap-main", signalDbm: -55 })),
+    ...Array.from({ length: 9 }, (_, i) => mkClient(80 + i, { name: `Sensor-${i}`, kind: "smart-plug", band: "2.4g", uplinkNodeId: "ap-main", signalDbm: -50 })),
+  ];
+  const filtered = types.filterTopologyClients(clients, {
+    showOnline: true, showOffline: false, onlyActiveRate: false, uplinkFilter: "all", bandFilter: "all", query: "", apNodes, topologyLayout,
+  });
+  for (const excluded of ["192.0.2.1", "192.0.2.20", "192.0.2.21", "192.0.2.30"]) {
+    assert.equal(filtered.some((c) => c.ip === excluded), false, `${excluded} backbone node must be deduplicated`);
+  }
+  const snap = {
+    router: { host: "Side-GW", gatewayIp: "192.0.2.102", model: "Virtual Gateway", virtualized: true, wan1DownMbps: 12.5, wan1UpMbps: 3.2 },
+    mihomo: { online: true, mode: "rule" },
+    apNodes,
+    topologyLayout,
+    clients,
+    wanOnline: true,
+  };
+  const { livingGroups, wiredDirect, bedroomClients } = types.groupTopologyClients(filtered, "link");
+  const graph = builders.buildHorizontalGraph({
+    snap, groupBy: "link", livingGroups, wiredDirect, bedroomClients, onlineCount: filtered.length,
+    collapsed: types.DESKTOP_COLLAPSED_DEFAULT, narrow: false, orientation: "horizontal",
+  });
+  assert.equal(graph.nodes.find((n) => n.id === "primary-router")?.title, "Primary-Router");
+  const sw1 = graph.nodes.find((n) => n.id === "sw-1");
+  const sw2 = graph.nodes.find((n) => n.id === "sw-2");
+  assert.ok(sw1 && sw1.online === true && sw1.portLabel === "2.5GbE");
+  assert.ok(sw2 && sw2.online === false, "offline switch must stay offline in rendered graph");
+
+  const hvPod = graph.pods.find((p) => p.collapsibleKey === "vhost:hv-1");
+  assert.ok(hvPod && hvPod.count === 6 && hvPod.cols === 3);
+  const hvMembers = graph.nodes.filter((n) => n.podId === hvPod.id && n.kind !== "ssid");
+  assert.equal(hvMembers[0].roleBadge, "当前旁路由");
+  assert.equal(hvMembers[0].rxMbps, 12.5);
+  assert.equal(hvMembers[0].txMbps, 3.2);
+
+  const directPod = graph.pods.find((p) => p.collapsibleKey === "primary-direct");
+  assert.ok(directPod && directPod.title.includes("1GbE") && directPod.count === 1);
+  const swWiredPod = graph.pods.find((p) => p.collapsibleKey === "sw-wired:sw-2");
+  assert.ok(swWiredPod && swWiredPod.count === 2, "unknown wired device must fall back into defaultWiredUplink switch pod");
+  assert.ok(graph.canvasW <= 1620, `expected compact 16:9 canvasW <= 1620, got ${graph.canvasW}`);
+
+  // Ensure tucked lower-left direct pod does not overlap any other pod.
+  for (const other of graph.pods) {
+    if (other.id === directPod.id) continue;
+    const overlap =
+      directPod.x < other.x + other.w &&
+      directPod.x + directPod.w > other.x &&
+      directPod.y < other.y + other.h &&
+      directPod.y + directPod.h > other.y;
+    assert.equal(overlap, false, `direct pod overlaps ${other.id}`);
+  }
+  assert.ok(graph.spotEdges.some((e) => e.from === "isp" && e.to === "primary-router"));
+  assert.ok(graph.spotEdges.some((e) => e.from === "sw-1" && e.to === "sw-2"));
+  assert.ok(graph.spotEdges.some((e) => e.from === "sw-2" && e.to === "pod-vhost:hv-1"));
+});

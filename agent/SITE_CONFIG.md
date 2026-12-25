@@ -130,6 +130,47 @@ All optional. Used when deploying `homelab-agent` on a non-DHCP single-arm side-
 | `publicIp.timeoutSec` | `int` | Hard timeout in seconds for executing `publicIp.commandPath` (default `12`, clamped to `3..30`). |
 | `tailscaleRouters[]` | `object[]` | External LAN hosts acting as Tailscale subnet routers (`{ "name", "ip", "tailscaleIp", "role", "probePort" }`). When `tailscaled` is not installed locally, the agent probes these LAN hosts (TCP `probePort` or ICMP) and aggregates live availability. |
 
+### 13. Physical Cascade Topology (`topologyLayout`)
+
+Optional layout declaration for sites where the console runs on a single-arm or virtualized side gateway behind a physical upstream router, cascaded switches, or virtualization hosts. All real hostnames, IPs, and MACs stay in the private `site.json` (`0600`) outside git.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `primaryRouter` | `object` | Physical upstream root router `{ "id", "apNodeId", "name", "model", "ip", "mac", "role", "uplink" }`. When set, the topology renders `Internet (WAN) -> primaryRouter` as the root rather than placing the virtual side gateway upstream. Its MAC is automatically treated as infrastructure. |
+| `switches[]` | `object[]` | Ordered or linked Ethernet switches `{ "id", "name", "model", "ip", "mac", "uplink", "uplinkPortLabel" }`. Live online status is derived strictly from the real client/neighbor table (never fabricated). Valid switch MACs are registered as infrastructure and deduplicated from regular endpoint buckets. |
+| `virtualizationHosts[]` | `object[]` | Hypervisor enclosures `{ "id", "name", "model", "ip", "mac", "uplink", "uplinkPortLabel", "members": [...] }`. Each member entry `{ "name", "ip", "mac", "role", "selfGateway" }` maps a VM/container into the host's cluster pod; `selfGateway: true` pins the current console gateway with live `sys.lanIp` and throughput rates. |
+| `wiredAttachments[]` | `object[]` | Explicit wired port pins `{ "mac", "ip", "name", "uplink", "portLabel" }` (for example, pinning a device directly to `primaryRouter` with `portLabel: "1GbE"`). |
+| `defaultWiredUplink` | `string` | Fallback uplink node ID for newly discovered wired devices not matched by `wiredAttachments` (typically the leaf access switch ID), ensuring unknown online hosts are never dropped. |
+
+Example (synthetic RFC 5737 addresses):
+
+```json
+"topologyLayout": {
+  "primaryRouter": { "id": "primary-router", "apNodeId": "ap-main", "name": "Primary-Router", "ip": "192.0.2.1", "mac": "02:00:00:00:01:01" },
+  "switches": [
+    { "id": "sw-1", "name": "Switch-L1", "ip": "192.0.2.20", "mac": "02:00:00:00:01:10", "uplink": "primary-router", "uplinkPortLabel": "2.5GbE" },
+    { "id": "sw-2", "name": "Switch-L2", "ip": "192.0.2.21", "mac": "02:00:00:00:01:11", "uplink": "sw-1" }
+  ],
+  "virtualizationHosts": [
+    {
+      "id": "hv-1",
+      "name": "Hypervisor-1",
+      "ip": "192.0.2.30",
+      "mac": "02:00:00:00:01:20",
+      "uplink": "sw-2",
+      "members": [
+        { "name": "Side-Gateway", "ip": "192.0.2.102", "mac": "02:00:00:00:01:99", "selfGateway": true },
+        { "name": "App-Host", "ip": "192.0.2.40", "mac": "02:00:00:00:01:40", "role": "server" }
+      ]
+    }
+  ],
+  "wiredAttachments": [
+    { "ip": "192.0.2.50", "mac": "02:00:00:00:03:50", "uplink": "primary-router", "portLabel": "1GbE" }
+  ],
+  "defaultWiredUplink": "sw-2"
+}
+```
+
 ---
 
 ## Fail-Closed Semantics

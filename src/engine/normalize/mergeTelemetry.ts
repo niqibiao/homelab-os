@@ -14,6 +14,7 @@ import type {
   RuleProvider,
   StorageDrive,
   SystemPlugin,
+  TopologyLayout,
   UsNode,
 } from "../../types/network.ts";
 import {
@@ -34,6 +35,99 @@ import { buildDynamicApNodes, normalizeClients, normalizePorts } from "./clients
 const BYTES_PER_MIB = 1024 * 1024;
 const flowListSampledAt = new WeakMap<LiveFlow[], number>();
 const flowBytesByList = new WeakMap<LiveFlow[], Map<string, number>>();
+
+function sanitizeTopologyLayout(raw: unknown): TopologyLayout | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const obj = raw as Record<string, unknown>;
+  const out: TopologyLayout = {};
+  if (obj.primaryRouter && typeof obj.primaryRouter === "object" && !Array.isArray(obj.primaryRouter)) {
+    const pr = obj.primaryRouter as Record<string, unknown>;
+    const id = cleanStr(pr.id);
+    if (id) {
+      out.primaryRouter = {
+        id,
+        apNodeId: cleanStr(pr.apNodeId) || undefined,
+        name: cleanStr(pr.name) || undefined,
+        model: cleanStr(pr.model) || undefined,
+        ip: cleanStr(pr.ip) || undefined,
+        mac: cleanStr(pr.mac) || undefined,
+        role: cleanStr(pr.role) || undefined,
+        uplink: cleanStr(pr.uplink) || undefined,
+        channel5g: cleanStr(pr.channel5g) || undefined,
+        channel24g: cleanStr(pr.channel24g) || undefined,
+        online: pr.online === true,
+      };
+    }
+  }
+  if (Array.isArray(obj.switches)) {
+    const switches = obj.switches
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      .map((sw) => ({
+        id: cleanStr(sw.id),
+        name: cleanStr(sw.name) || undefined,
+        model: cleanStr(sw.model) || undefined,
+        ip: cleanStr(sw.ip) || undefined,
+        mac: cleanStr(sw.mac) || undefined,
+        uplink: cleanStr(sw.uplink) || undefined,
+        uplinkPortLabel: cleanStr(sw.uplinkPortLabel) || undefined,
+        online: sw.online === true,
+        rxMbps: finiteNum(sw.rxMbps),
+        txMbps: finiteNum(sw.txMbps),
+      }))
+      .filter((sw) => Boolean(sw.id));
+    if (switches.length > 0) out.switches = switches;
+  }
+  if (Array.isArray(obj.virtualizationHosts)) {
+    const hosts = obj.virtualizationHosts
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      .map((vh) => {
+        const members = Array.isArray(vh.members)
+          ? vh.members
+              .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === "object" && !Array.isArray(m)))
+              .map((m) => ({
+                name: cleanStr(m.name) || undefined,
+                ip: cleanStr(m.ip) || undefined,
+                mac: cleanStr(m.mac) || undefined,
+                role: cleanStr(m.role) || undefined,
+                selfGateway: m.selfGateway === true || undefined,
+                online: m.online === true,
+              }))
+          : undefined;
+        return {
+          id: cleanStr(vh.id),
+          name: cleanStr(vh.name) || undefined,
+          model: cleanStr(vh.model) || undefined,
+          ip: cleanStr(vh.ip) || undefined,
+          mac: cleanStr(vh.mac) || undefined,
+          uplink: cleanStr(vh.uplink) || undefined,
+          uplinkPortLabel: cleanStr(vh.uplinkPortLabel) || undefined,
+          online: vh.online === true,
+          members: members && members.length > 0 ? members : undefined,
+        };
+      })
+      .filter((vh) => Boolean(vh.id));
+    if (hosts.length > 0) out.virtualizationHosts = hosts;
+  }
+  if (Array.isArray(obj.wiredAttachments)) {
+    const attachments = obj.wiredAttachments
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      .map((wa) => ({
+        mac: cleanStr(wa.mac) || undefined,
+        ip: cleanStr(wa.ip) || undefined,
+        name: cleanStr(wa.name) || undefined,
+        uplink: cleanStr(wa.uplink),
+        portLabel: cleanStr(wa.portLabel) || undefined,
+      }))
+      .filter((wa) => Boolean(wa.uplink && (wa.mac || wa.ip)));
+    if (attachments.length > 0) out.wiredAttachments = attachments;
+  }
+  const defaultWiredUplink = cleanStr(obj.defaultWiredUplink);
+  if (defaultWiredUplink) out.defaultWiredUplink = defaultWiredUplink;
+  if (!out.primaryRouter && !out.switches && !out.virtualizationHosts && !out.wiredAttachments && !out.defaultWiredUplink) {
+    return undefined;
+  }
+  return out;
+}
 
 export function mergeLiveTelemetry(
   prev: NetworkSnapshot,
@@ -154,6 +248,7 @@ export function mergeLiveTelemetry(
   const nextClients = normalizeClients(base, live);
   const nextPorts = reuseArrayIfEqual(base.ports, normalizePorts(live, nextClients, lanPortsMap), (p) => p.id);
   const nextApNodes = reuseArrayIfEqual(base.apNodes, buildDynamicApNodes(live, nextClients, lanPortsMap), (n) => n.id);
+  const nextTopologyLayout = reuseObjectIfEqual(base.topologyLayout, sanitizeTopologyLayout(live?.topologyLayout), 5);
 
   // Real disks — never fabricate SMART health or zero I/O rates when backend omits them
   const rawDisks = Array.isArray(live?.disks) ? live.disks : [];
@@ -655,6 +750,7 @@ export function mergeLiveTelemetry(
     wanUptime: total ? (online / total) * 100 : null,
     router: nextRouter,
     apNodes: nextApNodes,
+    topologyLayout: nextTopologyLayout,
     ports: nextPorts,
     clients: nextClients,
     storage: nextStorage,
