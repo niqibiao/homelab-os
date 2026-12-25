@@ -1,9 +1,12 @@
 package gateway
 
 import (
+	"context"
 	"fmt"
+	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -110,5 +113,63 @@ func TestSingleArmLANFallback(t *testing.T) {
 	}
 	if same := resolveBridgePort("eth1"); same != "eth1" {
 		t.Fatalf("expected non-bridge port unchanged, got %q", same)
+	}
+}
+
+func TestPrivateWANRejectedAndSingleArmExposure(t *testing.T) {
+	priv10 := netip.AddrFrom4([4]byte{10, 0, 0, 2}).String()
+	priv172 := netip.AddrFrom4([4]byte{172, 16, 0, 2}).String()
+	priv192 := netip.AddrFrom4([4]byte{192, 168, 1, 2}).String()
+	priv192Side := netip.AddrFrom4([4]byte{192, 168, 1, 102}).String()
+	for _, priv := range []string{priv10, priv172, priv192, "127.0.0.1", "169.254.1.2", "100.64.0.5", "198.18.0.1", ""} {
+		if !IsPrivateOrReservedIP(priv) {
+			t.Fatalf("expected IsPrivateOrReservedIP(%q) = true", priv)
+		}
+	}
+	for _, pub := range []string{"192.0.2.10", "198.51.100.20", "203.0.113.30"} {
+		if IsPrivateOrReservedIP(pub) {
+			t.Fatalf("expected IsPrivateOrReservedIP(%q) = false", pub)
+		}
+	}
+
+	dir := t.TempDir()
+	j := WANJournal{Dir: dir}
+	if sum, err := j.Observe(time.Now(), WANAssignment{Protocol: "static", IP: priv192Side, Session: "boot/1"}); err != nil || sum != nil {
+		t.Fatalf("expected private WAN IP ignored, got sum=%+v err=%v", sum, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Fatalf("private WAN IP must not write journal files, got %v err=%v", entries, err)
+	}
+
+	// Single-arm exposure falls back to lan and audits src="lan" DNAT rules.
+	lanRuleset := "table inet fw4 {\n chain dstnat {\n  type nat hook prerouting priority dstnat; policy accept;\n  iifname \"br-lan\" tcp dport 8088 dnat ip to 192.0.2.20:8088\n }\n}\n"
+	view := CollectExposure(context.Background(), ExposureDeps{
+		ReadUCI: func(context.Context, string) ([]InventorySection, error) {
+			return []InventorySection{
+				{Kind: "redirect", Options: map[string]string{"src": "lan", "src_dport": "8088", "dest_ip": "192.0.2.20", "dest_port": "8088", "proto": "tcp"}},
+			}, nil
+		},
+		ReadUPnP: func(context.Context) UPnPStatus { return UPnPStatus{Known: true} },
+		RunCmd: func(_ context.Context, name string, args ...string) ([]byte, error) {
+			if name == "ubus" && strings.Join(args, " ") == "call network.interface.wan status" {
+				return nil, fmt.Errorf("not found")
+			}
+			if name == "ubus" && strings.Join(args, " ") == "call network.interface.lan status" {
+				return []byte(`{"up":true,"proto":"static","device":"br-lan","l3_device":"br-lan","ipv4-address":[{"address":"192.0.2.102"}],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.0.2.1"}]}`), nil
+			}
+			return []byte(lanRuleset), nil
+		},
+	})
+	if !view.Sources["kernel"] {
+		t.Fatalf("expected kernel exposure known via single-arm lan fallback: %+v", view)
+	}
+	found := false
+	for _, e := range view.Entries {
+		if e.ExternalPort == "8088" && e.Consistency == "match" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected single-arm LAN DNAT match in entries: %+v", view.Entries)
 	}
 }

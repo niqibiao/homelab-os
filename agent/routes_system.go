@@ -2,7 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"homelab-agent/internal/auth"
 	"homelab-agent/internal/httpx"
 	"homelab-agent/internal/sysx"
 	"io"
@@ -207,8 +210,54 @@ func (h systemRoutes) handleWANReconnect(w http.ResponseWriter, r *http.Request)
 
 func (h systemRoutes) handleSystemBackup(w http.ResponseWriter, r *http.Request) {
 	a := h.a
-	if r.Method != http.MethodGet {
+	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
+		return
+	}
+	if dec, ok := auth.DecisionFromContext(r.Context()); ok && dec.AuthEnabled && dec.Method != "cookie" {
+		a.recordAudit("security", "warn", "拒绝免密会话导出系统配置备份", map[string]string{
+			"method": dec.Method,
+			"client": requestClientIP(r),
+		})
+		writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "此操作需要密码登录，不支持免密白名单直通")
+		return
+	}
+	var body struct {
+		CurrentPassword string `json:"currentPassword"`
+	}
+	if r.Body != nil {
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		if err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeAPIError(w, http.StatusRequestEntityTooLarge, httpx.CodePayloadTooLarge, "请求体超出大小限制")
+				return
+			}
+			writeAPIError(w, http.StatusBadRequest, httpx.CodeInvalidJSON, "请求参数格式错误")
+			return
+		}
+		if len(strings.TrimSpace(string(raw))) > 0 {
+			if err := json.Unmarshal(raw, &body); err != nil {
+				writeAPIError(w, http.StatusBadRequest, httpx.CodeInvalidJSON, "请求参数格式错误")
+				return
+			}
+		}
+	}
+	if a.sub.auth != nil && a.sub.auth.mgr() != nil {
+		if _, ok := a.sub.auth.mgr().VerifyAdminPassword(w, r, body.CurrentPassword, true); !ok {
+			a.recordAudit("security", "warn", "导出系统配置备份验密失败", map[string]string{
+				"client": requestClientIP(r),
+				"ok":     "false",
+			})
+			return
+		}
+	}
+	if !a.confirmed(r, "system.backup", "router") {
+		a.recordAudit("security", "warn", "导出系统配置备份未通过二次确认", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
+		writeAPIError(w, http.StatusPreconditionRequired, httpx.CodeConfirmRequired, "需要二次确认")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -218,35 +267,64 @@ func (h systemRoutes) handleSystemBackup(w http.ResponseWriter, r *http.Request)
 	cmd := sysx.Command(ctx, "sysupgrade", "-b", "-")
 	release, err := sysx.PrepareJob(cmd, "backup", installedRouter)
 	if err != nil {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "备份任务不可用")
 		return
 	}
 	defer release()
 	file, err := os.CreateTemp(a.life.cfg.DataDir, ".backup-*")
 	if err != nil {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "无法暂存备份")
 		return
 	}
 	defer file.Close()
 	// Unlink immediately. No archive survives a crash.
 	if err = os.Remove(file.Name()); err != nil {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "无法保护临时文件")
 		return
 	}
 	cmd.Stdout = &boundedOutput{w: file, left: 32 << 20}
 	if err = cmd.Run(); err != nil {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "备份失败或超出大小限制")
 		return
 	}
 	size, err := file.Seek(0, io.SeekCurrent)
 	if err != nil || size < 1024 {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "备份不可用")
 		return
 	}
 	if _, err = file.Seek(0, io.SeekStart); err != nil {
+		a.recordAudit("security", "warn", "导出系统配置备份失败", map[string]string{
+			"client": requestClientIP(r),
+			"ok":     "false",
+		})
 		writeAPIError(w, http.StatusInternalServerError, httpx.CodeInternalError, "备份不可读")
 		return
 	}
+	a.recordAudit("security", "warn", "导出系统配置备份", map[string]string{
+		"client": requestClientIP(r),
+		"ok":     "true",
+		"bytes":  strconv.FormatInt(size, 10),
+	})
 	w.Header().Set("Cache-Control", "no-store")
 	filename := fmt.Sprintf("n150-backup-%s.tar.gz", time.Now().In(cstZone).Format("20060102-1504"))
 	w.Header().Set("Content-Type", "application/gzip")

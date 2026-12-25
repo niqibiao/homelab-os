@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"homelab-agent/internal/config"
+	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/guardian"
 	hw "homelab-agent/internal/hardware"
 	"net/http"
@@ -478,7 +479,7 @@ func (a *Agent) refreshAsyncMetrics() {
 		rprovs = (opsBridge{a}).fetchMihomoRuleProviders()
 		mihomoOK = true
 		(opsBridge{a}).refreshMihomoMeta(false)
-		if wanIP, _ := a.cachedWANAddress(); wanIP != "" {
+		if wanIP, _ := a.cachedWANAddress(); wanIP != "" && !gw.IsPrivateOrReservedIP(wanIP) {
 			_, _, _ = a.resolveWanISP(wanIP)
 		}
 	}()

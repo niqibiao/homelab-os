@@ -2403,20 +2403,28 @@ func TestHotspot_HistoryMonitoringReportsDevicesDockerSystem(t *testing.T) {
 	if rec := doOpsJSONReq(mux, http.MethodPut, "/api/v1/system/sqm", "", client, ""); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("sqm PUT: %d", rec.Code)
 	}
-	// System backup with fake sysupgrade
-	if rec := doOpsJSONReq(mux, http.MethodPost, "/api/v1/system/backup", "", client, ""); rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("backup POST: %d", rec.Code)
+	// System backup with fake sysupgrade (POST + confirm token + audit)
+	if rec := doOpsJSONReq(mux, http.MethodGet, "/api/v1/system/backup", "", client, ""); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("backup GET: want 405, got %d", rec.Code)
+	}
+	backupToken := func() string {
+		t.Helper()
+		tok, ok := a.toolbox().confirm.issue("system.backup", "router", client, time.Now().Add(-time.Second))
+		if !ok {
+			t.Fatal("issue system.backup confirm token failed")
+		}
+		return tok
 	}
 	rhcWriteStubBin(t, binDir, "sysupgrade", `dd if=/dev/zero bs=2048 count=1 2>/dev/null`)
-	if rec := doOpsJSONReq(mux, http.MethodGet, "/api/v1/system/backup", "", client, ""); rec.Code != http.StatusOK || rec.Body.Len() != 2048 {
-		t.Fatalf("backup GET ok: %d len=%d (%s)", rec.Code, rec.Body.Len(), rec.Body.String())
+	if rec := doOpsJSONReq(mux, http.MethodPost, "/api/v1/system/backup", `{}`, client, backupToken()); rec.Code != http.StatusOK || rec.Body.Len() != 2048 {
+		t.Fatalf("backup POST ok: %d len=%d (%s)", rec.Code, rec.Body.Len(), rec.Body.String())
 	}
 	rhcWriteStubBin(t, binDir, "sysupgrade", `printf "tiny"`)
-	if rec := doOpsJSONReq(mux, http.MethodGet, "/api/v1/system/backup", "", client, ""); rec.Code != http.StatusInternalServerError {
+	if rec := doOpsJSONReq(mux, http.MethodPost, "/api/v1/system/backup", `{}`, client, backupToken()); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("backup tiny: want 500, got %d", rec.Code)
 	}
 	rhcWriteStubBin(t, binDir, "sysupgrade", `exit 1`)
-	if rec := doOpsJSONReq(mux, http.MethodGet, "/api/v1/system/backup", "", client, ""); rec.Code != http.StatusInternalServerError {
+	if rec := doOpsJSONReq(mux, http.MethodPost, "/api/v1/system/backup", `{}`, client, backupToken()); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("backup fail: want 500, got %d", rec.Code)
 	}
 	// boundedOutput overflow
@@ -2440,7 +2448,7 @@ func TestHotspot_CollectorsServicesClientsHostTelemetry(t *testing.T) {
 	rhcWriteStubBin(t, binDir, "tailscale", `cat <<'EOF'
 {"Version":"1.78.0","BackendState":"Running","Self":{"TailscaleIPs":["100.64.0.1"]},"Peer":{"a":{"Online":true,"CurAddr":"198.51.100.2:41641"},"b":{"Online":true,"CurAddr":""},"c":{"Online":false,"CurAddr":""}}}
 EOF`)
-	rhcWriteStubBin(t, binDir, "ubus", `echo '{"l3_device":"pppoe-wan"}'`)
+	rhcWriteStubBin(t, binDir, "ubus", `echo '{"up":true,"l3_device":"pppoe-wan","ipv4-address":[{"address":"198.51.100.1"}]}'`)
 	rhcWriteStubBin(t, binDir, "uci", `
 if [ "$1" = "show" ] && [ "$2" = "sqm" ]; then
   printf "sqm.eth1=queue\nsqm.eth1.interface='pppoe-wan'\nsqm.eth1.enabled='1'\nsqm.eth1.download='500000'\nsqm.eth1.upload='100000'\nsqm.eth1.qdisc='cake'\n"

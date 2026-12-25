@@ -218,3 +218,59 @@ func TestRootsFromSiteAndHelpers(t *testing.T) {
 		t.Fatal("preview/mime classification mismatch")
 	}
 }
+
+func TestDataDirSelfMountAndExtraProtectedSegments(t *testing.T) {
+	tmp := t.TempDir()
+	dataDir := filepath.Join(tmp, "hl-home")
+	subDir := filepath.Join(dataDir, "audit")
+	if err := os.MkdirAll(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(subDir, "a.jsonl"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		root Root
+	}{
+		{"equal", Root{ID: "system", MountPoint: dataDir, DataDir: dataDir}},
+		{"inside", Root{ID: "audit", MountPoint: subDir, DataDir: dataDir}},
+	} {
+		if !IsProtectedRelPath(tc.root, "/") || !IsProtectedRelPath(tc.root, "/notes.txt") {
+			t.Fatalf("%s: expected IsProtectedRelPath true for self/sub mount", tc.name)
+		}
+		if !IsProtectedDrivePath(tc.root, tc.root.MountPoint, tc.root.MountPoint) {
+			t.Fatalf("%s: expected IsProtectedDrivePath true for mount point", tc.name)
+		}
+		if !ProtectedEntry(tc.root, "/", "new.txt") {
+			t.Fatalf("%s: expected ProtectedEntry true", tc.name)
+		}
+		if _, _, _, _, status, _ := ResolveSafeDrivePath([]Root{tc.root}, tc.root.ID, "/"); status != http.StatusNotFound {
+			t.Fatalf("%s: ResolveSafeDrivePath status = %d, want 404", tc.name, status)
+		}
+	}
+	// Parent mount containing DataDir must still allow unrelated paths while blocking DataDir.
+	parentRoot := Root{ID: "data", MountPoint: tmp, DataDir: dataDir}
+	if !IsProtectedDrivePath(parentRoot, tmp, dataDir) || !IsProtectedDrivePath(parentRoot, tmp, filepath.Join(subDir, "a.jsonl")) {
+		t.Fatal("expected DataDir inside parent mount to be protected")
+	}
+	if IsProtectedRelPath(parentRoot, "/media/video.mp4") {
+		t.Fatal("unrelated path under parent mount should stay accessible")
+	}
+	// RootsFromSite retains DataDir even when driveRoot equals or sits beneath RouterDataDir.
+	site := &config.SiteConfig{
+		DriveRoots:    []config.DriveRoot{{Key: "self", Path: dataDir, Label: "Self"}, {Key: "sub", Path: subDir, Label: "Sub"}},
+		StorageMounts: config.StorageMountsConfig{RouterDataDir: dataDir},
+	}
+	for _, r := range RootsFromSite(site) {
+		if !IsProtectedRelPath(r, "/") {
+			t.Fatalf("RootsFromSite root %s was not locked down", r.ID)
+		}
+	}
+	// Extra sensitive segments are always blocked.
+	for _, seg := range []string{"/dist/sw.js", "/ssh/known_hosts", "/audit/a.jsonl", "/wan-addresses/current.json", "/config-snapshots/snap.json"} {
+		if !IsProtectedRelPath(Root{ID: "sata"}, seg) {
+			t.Fatalf("expected protected segment %q to be blocked", seg)
+		}
+	}
+}

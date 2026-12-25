@@ -192,6 +192,15 @@ func (a *Agent) gwEnv() gw.Env {
 			s, e := g.inventoryUCI(c, p)
 			return toSecs(s), e
 		},
+		ReadWAN: func(c context.Context) gw.WANStatus {
+			a.cache.mu.RLock()
+			wan := a.cache.cachedWAN
+			a.cache.mu.RUnlock()
+			if wan.Up && wan.IPv4() != "" {
+				return wan
+			}
+			return gw.WANStatus{}
+		},
 		RunCmd:       g.inventoryCommand,
 		ReadLeases:   a.toolbox().readLeases,
 		AuditOutcome: setAuditOutcome,

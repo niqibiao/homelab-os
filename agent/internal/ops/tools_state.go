@@ -190,6 +190,7 @@ var ConfirmOps = map[string]bool{
 	"samba.write": true, "cron.write": true, "port-forward": true,
 	"reboot": true, "service-stop": true, "wan-reconnect": true,
 	"nikki-op": true, "proxy-mode": true, "drive-delete": true,
+	"system.backup": true,
 }
 
 type ConfirmItem struct {

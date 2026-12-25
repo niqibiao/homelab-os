@@ -300,11 +300,7 @@ func BuildZBFInetNFT(site *config.SiteConfig, f ZBFRuleFlags, iotMACs []string) 
 		b.WriteString("\t\tct status dnat accept\n")
 		b.WriteString("\t\tmeta mark != 0 accept\n")
 		b.WriteString("\t\tmeta l4proto icmpv6 accept\n")
-		if site != nil && site.GatewayIP != "" {
-			b.WriteString("\t\tether saddr @iot_macs ip daddr " + site.GatewayIP + " tcp dport { 22, 80, 443, 4180, 9090 } counter drop\n")
-		} else {
-			b.WriteString("\t\tether saddr @iot_macs fib daddr type local tcp dport { 22, 80, 443, 4180, 9090 } counter drop\n")
-		}
+		b.WriteString("\t\tether saddr @iot_macs fib daddr type local meta l4proto { tcp, udp } th dport { " + formatIntList(defaultMgmtPorts(site)) + " } counter drop\n")
 		b.WriteString("\t}\n")
 	}
 	b.WriteString("}\n")

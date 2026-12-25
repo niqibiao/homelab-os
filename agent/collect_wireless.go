@@ -50,11 +50,12 @@ func apSSHArgs(script string, connectTimeoutSec int) []string {
 		"-o", "StrictHostKeyChecking=accept-new",
 		"-o", "UserKnownHostsFile=" + knownHosts,
 		"-o", "ConnectTimeout=" + strconv.Itoa(connectTimeoutSec),
-		"-o", "HostKeyAlgorithms=ssh-rsa",
+		"-o", "HostKeyAlgorithms=+ssh-rsa",
 		"-o", "PubkeyAcceptedAlgorithms=+ssh-rsa",
 		"-o", "KexAlgorithms=curve25519-sha256@libssh.org",
 		"-o", "Ciphers=chacha20-poly1305@openssh.com,aes128-ctr",
 		"-i", apSSHKeyPath(),
+		"--",
 		target,
 		script,
 	}

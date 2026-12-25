@@ -45,7 +45,7 @@ var (
 
 // Reserved gateway management and core service ports that must never be
 // hijacked by a WAN port-forward rule.
-var reservedGatewayPorts = []int{22, 53, 80, 443, 4180, 4443, 8080, 8081, 8444, 41641}
+var reservedGatewayPorts = []int{22, 53, 80, 443, 1080, 4180, 4443, 7890, 7891, 7892, 8080, 8081, 8443, 8444, 9090, 41641, 41642, 41643, 41644, 41645}
 
 var (
 	pfNameRe     = regexp.MustCompile(`^[\p{L}\p{N} ._-]{1,48}$`)

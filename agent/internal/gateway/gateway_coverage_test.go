@@ -173,7 +173,7 @@ table inet fw4 {
 		},
 		RunCmd: func(ctx context.Context, name string, args ...string) ([]byte, error) {
 			if name == "ubus" {
-				return []byte(`{"l3_device":"pppoe-wan"}`), nil
+				return []byte(`{"up":true,"l3_device":"pppoe-wan","ipv4-address":[{"address":"198.51.100.1"}]}`), nil
 			}
 			return []byte(cleanRuleset), nil
 		},
@@ -764,8 +764,13 @@ func TestNikkiConfigAndDNSStreamAndHelpers(t *testing.T) {
 		t.Fatal("expected version conflict error")
 	}
 	out, err := RenderNikkiRules(orig, []string{"DOMAIN,a.example,DIRECT", "IP-CIDR,192.0.2.0/24,DIRECT # tag:1", ""}, ver)
-	if err != nil || !strings.Contains(string(out), `  - "IP-CIDR,192.0.2.0/24,DIRECT # tag:1"`) || !strings.Contains(string(out), "log-level: info") {
+	if err != nil || !strings.Contains(string(out), `  - "DOMAIN,a.example,DIRECT"`) || !strings.Contains(string(out), `  - "IP-CIDR,192.0.2.0/24,DIRECT # tag:1"`) || !strings.Contains(string(out), "log-level: info") {
 		t.Fatalf("RenderNikkiRules replace = %q err=%v", string(out), err)
+	}
+	for _, bad := range []string{"DOMAIN,a.example\u0085,DIRECT", "DOMAIN,a.example\u2028,DIRECT", "DOMAIN,a.example\u2029,DIRECT", "DOMAIN,a.example\t,DIRECT"} {
+		if _, err := RenderNikkiRules(orig, []string{bad}, ver); err == nil {
+			t.Fatalf("expected error for control/line-separator rule %q", bad)
+		}
 	}
 	// Empty rules + missing header append
 	noHdr := []byte("mode: rule\n")

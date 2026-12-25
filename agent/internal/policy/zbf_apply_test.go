@@ -181,8 +181,8 @@ func TestZBFVariantsAndApplyWithStubNFT(t *testing.T) {
 
 	macs := []string{"02:00:00:00:02:01"}
 	inetNoSite := BuildZBFInetNFT(nil, flags, macs)
-	if !strings.Contains(inetNoSite, "fib daddr type local tcp dport { 22, 80, 443, 4180, 9090 } counter drop") {
-		t.Fatalf("expected fib daddr fallback:\n%s", inetNoSite)
+	if !strings.Contains(inetNoSite, "fib daddr type local meta l4proto { tcp, udp } th dport { 22, 80, 443, 1080, 4180, 4443, 7890, 7891, 7892, 8080, 8443, 8444, 9090 } counter drop") {
+		t.Fatalf("expected dual-stack fib daddr rule:\n%s", inetNoSite)
 	}
 	if !strings.Contains(inetNoSite, `oifname != "br-lan" ip daddr != 100.64.0.0/10 counter drop`) {
 		t.Fatalf("expected BlockIoTExternal rule:\n%s", inetNoSite)

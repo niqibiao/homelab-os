@@ -67,6 +67,30 @@ var (
 	AccessPointMasks [][2]string
 )
 
+func defaultMgmtPorts(site *config.SiteConfig) []int {
+	rescue := config.DefaultRescuePort
+	if site != nil {
+		rescue = site.RescuePortNumber()
+	}
+	raw := []int{22, 80, 443, 1080, 4180, rescue, 7890, 7891, 7892, 8080, 8443, 8444, 9090}
+	sort.Ints(raw)
+	out := raw[:0]
+	for _, p := range raw {
+		if len(out) == 0 || out[len(out)-1] != p {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func formatIntList(nums []int) string {
+	parts := make([]string, len(nums))
+	for i, n := range nums {
+		parts[i] = fmt.Sprint(n)
+	}
+	return strings.Join(parts, ", ")
+}
+
 // DefaultTopology builds the default LAN topology from siteFn (or config.Default).
 func DefaultTopology(siteFn func() *config.SiteConfig) Topology {
 	var site *config.SiteConfig
@@ -83,7 +107,7 @@ func DefaultTopology(siteFn func() *config.SiteConfig) Topology {
 	t := Topology{
 		LAN:         "br-lan",
 		Escape:      strings.TrimSpace(site.EscapeInterface),
-		MgmtPorts:   []int{80, 443, 4180, site.RescuePortNumber()},
+		MgmtPorts:   defaultMgmtPorts(site),
 		Immune:      immune,
 		ImmuneMasks: masks,
 	}

@@ -292,6 +292,47 @@ func (m *Manager) matchWhitelist(cfg *ParsedConfig, r *http.Request, deps Deps) 
 	return false, "", ""
 }
 
+// SanitizeProxyHeaders strips spoofable forwarded headers on direct loopback
+// requests unless the shared X-HL-Proxy header matches in constant time.
+func (m *Manager) SanitizeProxyHeaders(r *http.Request) {
+	_, peerIP := httpx.DirectPeerIP(r)
+	if peerIP == nil || !peerIP.IsLoopback() {
+		return
+	}
+	var cfg *ParsedConfig
+	if m != nil {
+		cfg = m.CurrentConfig(time.Now())
+	}
+	if m == nil || !m.VerifyProxyHeader(cfg, r) {
+		r.Header.Del("X-Forwarded-For")
+		r.Header.Del("X-Forwarded-Proto")
+	}
+}
+
+// RequiresPasswordSession reports whether a high-risk write route must use a
+// password-authenticated cookie session instead of a passwordless whitelist hit.
+func RequiresPasswordSession(method, p string) bool {
+	if method == http.MethodGet || method == http.MethodHead {
+		return false
+	}
+	if strings.HasPrefix(p, "/api/v1/files/") {
+		return true
+	}
+	if method != http.MethodPost {
+		return false
+	}
+	switch p {
+	case "/api/v1/system/crontab",
+		"/api/v1/system/backup",
+		"/api/v1/system/port-forwards",
+		"/api/v1/system/samba-shares",
+		"/api/v1/notify",
+		"/api/v1/notify/config":
+		return true
+	}
+	return false
+}
+
 func (m *Manager) Evaluate(r *http.Request, deps Deps) Decision {
 	if m == nil {
 		if r.URL.Path == "/mcp" {
@@ -328,11 +369,11 @@ func (m *Manager) Evaluate(r *http.Request, deps Deps) Decision {
 	if cfg.failClosed {
 		return Decision{Authenticated: false, AuthEnabled: true, Method: "none"}
 	}
-	if ok, method, label := m.matchWhitelist(cfg, r, deps); ok {
-		return Decision{Authenticated: true, AuthEnabled: true, Method: method, Label: label}
-	}
 	if ck, err := r.Cookie(SessionCookieName); err == nil && m.VerifySessionToken(cfg, ck.Value, now) {
 		return Decision{Authenticated: true, AuthEnabled: true, Method: "cookie"}
+	}
+	if ok, method, label := m.matchWhitelist(cfg, r, deps); ok {
+		return Decision{Authenticated: true, AuthEnabled: true, Method: method, Label: label}
 	}
 	return Decision{Authenticated: false, AuthEnabled: true, Method: "none"}
 }
@@ -366,11 +407,12 @@ func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 
 func (m *Manager) Middleware(next http.Handler, deps Deps) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.SanitizeProxyHeaders(r)
 		host := strings.ToLower(r.Host)
 		if h, _, e := net.SplitHostPort(host); e == nil {
 			host = h
 		}
-		if deps.site().IsSpeedHost(host) || IsExemptPath(r.URL.Path) {
+		if deps.site().IsPublicSpeedHost(host) || IsExemptPath(r.URL.Path) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -395,6 +437,15 @@ func (m *Manager) Middleware(next http.Handler, deps Deps) http.Handler {
 		}
 		if dec.Method == "token" && !TokenRouteAllowed(r.Method, r.URL.Path, dec.Token) {
 			httpx.WriteAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "令牌无权访问此接口")
+			return
+		}
+		if (dec.Method == "whitelist" || dec.Method == "whitelist_tailscale") && RequiresPasswordSession(r.Method, r.URL.Path) {
+			deps.audit("security", "warn", "拒绝免密白名单访问高危系统接口", map[string]string{
+				"method": dec.Method,
+				"path":   r.URL.Path,
+				"client": httpx.ClientIP(r),
+			})
+			httpx.WriteAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "此操作需要密码登录，不支持免密白名单直通")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(WithDecision(r.Context(), dec)))

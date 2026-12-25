@@ -456,7 +456,7 @@ func TestPortForwardConfirmAndAudit(t *testing.T) {
 	(gatewayOpsRoutes{deps: agentGatewayDeps{a}}).register(mux)
 	(toolsRoutes{a}).register(mux)
 
-	payload := portForwardReq{Action: "create", Name: "WebApp", Proto: "tcp", SrcDport: "8443", DestIP: "192.0.2.20", DestPort: "443"}
+	payload := portForwardReq{Action: "create", Name: "WebApp", Proto: "tcp", SrcDport: "9443", DestIP: "192.0.2.20", DestPort: "443"}
 	bodyBytes, _ := json.Marshal(payload)
 	post := func(body []byte, tok string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodPost, "/api/v1/system/port-forwards", bytes.NewReader(body))

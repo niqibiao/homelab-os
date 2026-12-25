@@ -8,6 +8,7 @@ import (
 	hw "homelab-agent/internal/hardware"
 	"homelab-agent/internal/httpx"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -255,6 +256,41 @@ func sambaAllowedVolumes(site *config.SiteConfig) (primary string, secondaries [
 
 // validateSambaPath restricts shares strictly to data volumes configured in site.json:
 // subdirectories under the primary mount (excluding app/infra dirs) or secondary data mounts.
+func evalOrClean(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(resolved)
+	}
+	return filepath.Clean(p)
+}
+
+func resolvePathViaExistingAncestor(clean string) (string, error) {
+	var missing []string
+	cur := clean
+	for {
+		_, err := os.Lstat(cur)
+		if err == nil {
+			resolved, rerr := filepath.EvalSymlinks(cur)
+			if rerr != nil {
+				return "", rerr
+			}
+			out := resolved
+			for i := len(missing) - 1; i >= 0; i-- {
+				out = filepath.Join(out, missing[i])
+			}
+			return filepath.Clean(out), nil
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return "", err
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return "", err
+		}
+		missing = append(missing, filepath.Base(cur))
+		cur = parent
+	}
+}
+
 func validateSambaPath(raw string, checkSymlinks bool) (string, error) {
 	s := strings.TrimSpace(raw)
 	if s == "" || !strings.HasPrefix(s, "/") || strings.ContainsAny(s, "\x00\r\n'\"`") {
@@ -302,16 +338,30 @@ func validateSambaPath(raw string, checkSymlinks bool) (string, error) {
 			return "", errors.New("该路径属于系统服务目录，禁止作为共享目录")
 		}
 	}
-	// Only resolve symlinks on the primary NVMe volume (never stat secondary/SATA to avoid waking the disk).
-	if checkSymlinks && allowedPrimary {
-		if resolved, err := filepath.EvalSymlinks(clean); err == nil {
-			if !strings.HasPrefix(resolved, primary+"/") {
-				return "", errors.New("共享路径符号链接越界")
+	// Resolve symlinks (including via the longest existing ancestor when the leaf does not exist yet)
+	// across both primary and secondary data volumes to avoid fail-open escapes.
+	if checkSymlinks {
+		resolved, err := resolvePathViaExistingAncestor(clean)
+		if err != nil {
+			return "", errors.New("共享路径符号链接越界")
+		}
+		inPrimary := primary != "" && strings.HasPrefix(resolved, evalOrClean(primary)+"/")
+		inSecondary := false
+		for _, sec := range secondaries {
+			evalSec := evalOrClean(sec)
+			if resolved == evalSec || strings.HasPrefix(resolved, evalSec+"/") {
+				inSecondary = true
+				break
 			}
-			for _, bp := range blockedPrefixes {
-				if resolved == bp || strings.HasPrefix(resolved, bp+"/") {
-					return "", errors.New("共享路径指向受保护的系统服务目录")
-				}
+		}
+		if !inPrimary && !inSecondary {
+			return "", errors.New("共享路径符号链接越界")
+		}
+		for _, bp := range blockedPrefixes {
+			evalBP := evalOrClean(bp)
+			if resolved == bp || strings.HasPrefix(resolved, bp+"/") ||
+				resolved == evalBP || strings.HasPrefix(resolved, evalBP+"/") {
+				return "", errors.New("共享路径指向受保护的系统服务目录")
 			}
 		}
 	}

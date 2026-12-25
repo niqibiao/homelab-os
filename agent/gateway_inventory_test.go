@@ -98,7 +98,7 @@ func TestInventoryGETHandlers(t *testing.T) {
 			}
 			return []byte(inventoryNFT), nil
 		case "ubus call network.interface.wan status":
-			return []byte(`{"l3_device":"pppoe-wan"}`), nil
+			return []byte(`{"up":true,"l3_device":"pppoe-wan","ipv4-address":[{"address":"198.51.100.1"}]}`), nil
 		case "ubus call network.interface dump":
 			return []byte(`{"interface":[{"interface":"lab","ipv4-address":[{"address":"192.0.2.1","mask":24}]}]}`), nil
 		default:

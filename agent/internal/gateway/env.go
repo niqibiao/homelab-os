@@ -15,6 +15,7 @@ import (
 type Env struct {
 	Clients         ClientMaps
 	ReadUCI         func(ctx context.Context, pkg string) ([]InventorySection, error)
+	ReadWAN         func(ctx context.Context) WANStatus
 	RunCmd          func(ctx context.Context, name string, args ...string) ([]byte, error)
 	ReadLeases      func(path string) ([]byte, error)
 	AuditOutcome    func(ctx context.Context, suffix, level string)
@@ -42,6 +43,7 @@ func (e Env) Exposure(ctx context.Context) ExposureView {
 	return CollectExposure(ctx, ExposureDeps{
 		ReadUCI:  e.ReadUCI,
 		ReadUPnP: e.UPnPStatus,
+		ReadWAN:  e.ReadWAN,
 		RunCmd:   e.RunCmd,
 		Clients:  e.Clients,
 	})

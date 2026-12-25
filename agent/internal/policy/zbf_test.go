@@ -48,11 +48,17 @@ func TestZBFBuildNFTAndNonRouterApply(t *testing.T) {
 		"table inet homelab_zbf",
 		"100.64.0.0/10 counter drop",
 		"tcp dport { 443, 8883 } accept",
-		"ip daddr 192.0.2.1 tcp dport { 22, 80, 443, 4180, 9090 } counter drop",
+		"fib daddr type local meta l4proto { tcp, udp } th dport { " + formatIntList(defaultMgmtPorts(site)) + " } counter drop",
 	} {
 		if !strings.Contains(inetNFT, want) {
 			t.Errorf("inet nft missing %q:\n%s", want, inetNFT)
 		}
+	}
+	customSite := testSiteConfig()
+	customSite.RescuePort = 5443
+	customNFT := BuildZBFInetNFT(customSite, flags, macs)
+	if !strings.Contains(customNFT, "5443") {
+		t.Errorf("expected custom rescue port 5443 in dual-stack rule:\n%s", customNFT)
 	}
 	bridgeNFT := BuildZBFBridgeNFT(site, flags.AllowIoTHA, macs)
 	for _, want := range []string{

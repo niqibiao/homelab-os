@@ -505,7 +505,7 @@ func (b aiBackend) ListDevices(_ context.Context, req mcp.DeviceListRequest, act
 		}
 		name := c.Alias
 		if name == "" {
-			name = c.Hostname
+			name = mcp.SanitizeDeviceHostname(c.Hostname)
 		}
 		matched = append(matched, mcp.DeviceSummary{
 			MAC:          c.MAC,
@@ -597,7 +597,7 @@ func (b aiBackend) GetDevice(_ context.Context, req mcp.DeviceGetRequest, actor 
 			}
 			name := c.Alias
 			if name == "" {
-				name = c.Hostname
+				name = mcp.SanitizeDeviceHostname(c.Hostname)
 			}
 			dev := mcp.DeviceSummary{
 				MAC:          c.MAC,

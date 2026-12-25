@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"homelab-agent/internal/auth"
 	"homelab-agent/internal/registry"
@@ -283,6 +284,34 @@ func deviceDetailWithinBudget(reqID json.RawMessage, res DeviceDetailResult, mod
 	return best
 }
 
+// SanitizeDeviceHostname strips Unicode control and line-separator characters
+// and caps raw LAN hostnames to at most 63 runes before returning them to MCP clients.
+func SanitizeDeviceHostname(raw string) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range raw {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	clean := strings.TrimSpace(b.String())
+	runes := []rune(clean)
+	if len(runes) > 63 {
+		return string(runes[:63])
+	}
+	return clean
+}
+
+func sanitizeDeviceSummary(d *DeviceSummary) {
+	if d == nil {
+		return
+	}
+	d.Name = SanitizeDeviceHostname(d.Name)
+	d.Alias = SanitizeDeviceHostname(d.Alias)
+	d.Model = SanitizeDeviceHostname(d.Model)
+}
+
 func (s *Server) handleToolCall(ctx context.Context, req rpcRequest, tok *auth.TokenInfo, modern bool) rpcResponse {
 	var params struct {
 		Name      string          `json:"name"`
@@ -312,7 +341,11 @@ func (s *Server) handleToolCall(ctx context.Context, req rpcRequest, tok *auth.T
 		if err := json.Unmarshal(args, &in); err != nil {
 			return rpcResponse{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: errCodeInvalidArg, Message: "invalid arguments"}}
 		}
-		return toolTextResult(req.ID, s.Backend.ListDevices(ctx, in, actor), false, modern)
+		res := s.Backend.ListDevices(ctx, in, actor)
+		for i := range res.Devices {
+			sanitizeDeviceSummary(&res.Devices[i])
+		}
+		return toolTextResult(req.ID, res, false, modern)
 
 	case "homelab_get_device":
 		if !tok.HasScope(auth.ScopeRead) {
@@ -326,6 +359,7 @@ func (s *Server) handleToolCall(ctx context.Context, req rpcRequest, tok *auth.T
 		if err != nil {
 			return toolTextResult(req.ID, map[string]any{"error": err.Error(), "code": ClassifyServiceErr(err)}, true, modern)
 		}
+		sanitizeDeviceSummary(res.Device)
 		return deviceDetailWithinBudget(req.ID, res, modern)
 
 	case "homelab_list_services":

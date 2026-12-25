@@ -315,7 +315,7 @@ func (j *WANJournal) Observe(now time.Time, e WANAssignment) (*model.WANAddressS
 	if j.damaged[j.day] {
 		return nil, errors.New("current WAN journal unreadable")
 	}
-	if e.IP == "" || e.Session == "" {
+	if e.IP == "" || e.Session == "" || IsPrivateOrReservedIP(e.IP) {
 		return nil, nil
 	}
 	e.At = now.Unix()

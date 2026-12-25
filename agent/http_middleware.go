@@ -188,8 +188,13 @@ func siteConfigCorrupt(site *config.SiteConfig) bool {
 }
 
 func securityMiddleware(next http.Handler) http.Handler {
+	return securityMiddlewareWithAuth(nil, next)
+}
+
+func securityMiddlewareWithAuth(authMgr *auth.Manager, next http.Handler) http.Handler {
 	speedLimiter := newSpeedHostLimiter()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		authMgr.SanitizeProxyHeaders(r)
 		site := activeSite()
 		// 1. Strict private LAN / Tailscale / Loopback source IP enforcement
 		ip, _ := clientIPHop(r)
@@ -253,7 +258,7 @@ func securityMiddleware(next http.Handler) http.Handler {
 		// 4. Rate-limit unauthenticated WAN speedtest triggers on speed host so WAN uplink cannot be saturated
 		if isSpeedHost && ((r.Method == http.MethodPost && r.URL.Path == "/api/v1/speedtest") ||
 			(r.Method == http.MethodGet && r.URL.Path == "/api/v1/speedtest/stream")) {
-			if ok, retrySec := speedLimiter.allow(r.Method+" "+r.URL.Path, ip, time.Now()); !ok {
+			if ok, retrySec := speedLimiter.allow("wan-speedtest", ip, time.Now()); !ok {
 				w.Header().Set("Retry-After", strconv.Itoa(retrySec))
 				writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{
 					"ok":            false,

@@ -2,7 +2,7 @@ import { PRODUCT } from "../../lib/version";
 import { tr } from "../../i18n/index.ts";
 import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { IconDownload as Download, IconPower as Power, IconSearch as Search } from "./KubaiIcons";
+import { IconPower as Power, IconSearch as Search } from "./KubaiIcons";
 import type { NetworkSnapshot } from "../../types/network";
 import type { ThemePreference } from "../../utils/theme";
 import { createLiveBaseSnapshot, sendLiveReboot, sendLiveWanReconnect } from "../../engine/liveAdapter";
@@ -12,6 +12,7 @@ import { PortForwardPanel } from "../control/PortForwardPanel";
 import { UpnpAudit } from "../control/GatewayControls";
 import { CrontabPanel } from "../tools/CrontabPanel";
 import { SnapshotPanel } from "../tools/SnapshotPanel";
+import { SystemBackupAction } from "../settings/SystemBackupAction";
 import { MobileGlassHeader } from "./UniFiPrimitives";
 import {
   MOBILE_SETTING_GROUPS,
@@ -135,10 +136,10 @@ export function SettingsV5({ section, onSelectSection, onCloseSection, snap: sna
       <div className="divide-y divide-[var(--u5-hairline)]">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
           <span className="text-[length:var(--u5-fs-base)] font-medium text-[var(--u5-ink)]">{tr("配置备份")}</span>
-          <a href="/api/v1/system/backup" download className="u5-btn u5-btn-secondary">
-            <Download size={13} />
-            {tr("导出脱敏配置备份")}
-          </a>
+          <SystemBackupAction
+            label={tr("导出脱敏配置备份")}
+            onSuccess={() => setSysMsg({ tone: "ok", text: tr("配置备份已开始下载") })}
+          />
         </div>
         <div className="pt-3">
           <SnapshotPanel title={tr("配置快照")} />

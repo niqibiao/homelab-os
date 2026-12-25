@@ -18,7 +18,7 @@ import (
 func TestMutationContract(t *testing.T) {
 	installTestSite(t)
 	service := securityMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
-	for _, tc := range []struct {
+	for idx, tc := range []struct {
 		method, host, origin, site, path string
 		want                             int
 	}{
@@ -38,7 +38,7 @@ func TestMutationContract(t *testing.T) {
 		rr := httptest.NewRecorder()
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		r.Host = tc.host
-		r.RemoteAddr = "127.0.0.1:4321"
+		r.RemoteAddr = fmt.Sprintf("127.0.0.%d:4321", idx+1)
 		r.Header.Set("Origin", tc.origin)
 		r.Header.Set("Sec-Fetch-Site", tc.site)
 		service.ServeHTTP(rr, r)

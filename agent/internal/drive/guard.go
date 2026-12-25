@@ -18,6 +18,9 @@ const (
 // PrivateWANHistory reports whether target points into private router history directories.
 // Address history stays on the router, even when showing hidden files.
 func PrivateWANHistory(root Root, base, target string) bool {
+	if root.inDataDir() {
+		return true
+	}
 	home := filepath.Join(base, "apps", "hl-home")
 	if rel := root.dataRel(); rel != "" {
 		home = filepath.Join(base, rel)
@@ -28,6 +31,34 @@ func PrivateWANHistory(root Root, base, target string) bool {
 }
 
 func (r Root) isSystem() bool { return r.System || r.ID == "nvme" }
+
+func (r Root) inDataDir() bool {
+	if r.DataDir == "" || r.MountPoint == "" {
+		return false
+	}
+	cleanDD := filepath.Clean(r.DataDir)
+	cleanMP := filepath.Clean(r.MountPoint)
+	if IsSubpath(cleanDD, cleanMP) {
+		return true
+	}
+	realDD, err1 := filepath.EvalSymlinks(cleanDD)
+	realMP, err2 := filepath.EvalSymlinks(cleanMP)
+	return err1 == nil && err2 == nil && IsSubpath(realDD, realMP)
+}
+
+func targetInDataDir(dataDir, target string) bool {
+	if dataDir == "" || target == "" {
+		return false
+	}
+	cleanDD := filepath.Clean(dataDir)
+	cleanTarget := filepath.Clean(target)
+	if IsSubpath(cleanDD, cleanTarget) {
+		return true
+	}
+	realDD, err1 := filepath.EvalSymlinks(cleanDD)
+	realTarget, err2 := filepath.EvalSymlinks(cleanTarget)
+	return err1 == nil && err2 == nil && IsSubpath(realDD, realTarget)
+}
 
 // dataRel is the agent's data directory relative to the root, or "" when it is elsewhere.
 func (r Root) dataRel() string {
@@ -48,6 +79,7 @@ func isProtectedSegment(seg string) bool {
 	case ".storage", "auth.json", "api-tokens.json", "host-services.json",
 		"config.json", "caddyfile", "site.json",
 		"aliases.json", "notify.json", ".env",
+		"dist", "ssh", "audit", "wan-addresses", "config-snapshots",
 		"id_rsa", "id_ed25519", "authorized_keys", "known_hosts":
 		return true
 	}
@@ -67,6 +99,9 @@ func isProtectedSegment(seg string) bool {
 
 // IsProtectedRelPath enforces the unified read/write secret denylist on a root-relative path.
 func IsProtectedRelPath(root Root, rel string) bool {
+	if root.inDataDir() {
+		return true
+	}
 	clean := filepath.ToSlash(filepath.Clean("/" + strings.ReplaceAll(rel, "\\", "/")))
 	trimmed := strings.TrimPrefix(clean, "/")
 	if trimmed == "" || trimmed == "." {
@@ -92,6 +127,9 @@ func IsProtectedRelPath(root Root, rel string) bool {
 
 // IsProtectedDrivePath checks both resolved absolute target paths and private router history.
 func IsProtectedDrivePath(root Root, base, target string) bool {
+	if root.inDataDir() || targetInDataDir(root.DataDir, target) {
+		return true
+	}
 	if PrivateWANHistory(root, base, target) {
 		return true
 	}
@@ -112,6 +150,9 @@ func IsProtectedDrivePath(root Root, base, target string) bool {
 // ProtectedEntry applies one policy to all write paths, including new names and destinations.
 // Never follow a directory alias for a destructive operation.
 func ProtectedEntry(root Root, dir, name string) bool {
+	if root.inDataDir() {
+		return true
+	}
 	if strings.HasPrefix(name, ".hl_up_") {
 		return true
 	}

@@ -60,7 +60,7 @@ func (a *Agent) routes() http.Handler {
 	// Never let slow readers queue unbounded disk work or starve telemetry.
 	historySlots, listSlots := make(chan struct{}, 2), make(chan struct{}, 2)
 	gatewaySlots, mcpSlots := make(chan struct{}, 3), make(chan struct{}, 4)
-	return securityMiddleware((authBridge{a}).middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return securityMiddlewareWithAuth(a.sub.auth.mgr(), (authBridge{a}).middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Context().Err() != nil {
 			return
 		}

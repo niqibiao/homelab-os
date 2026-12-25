@@ -1,5 +1,5 @@
 import { tr } from "../../i18n/index.ts";
-import { expectObject, httpRaw, isRecord } from "../../lib/http.ts";
+import { expectObject, HttpError, httpRaw, isRecord } from "../../lib/http.ts";
 import { withConfirm } from "../../lib/confirm.ts";
 import { networkChange } from "../networkChange.ts";
 import type { DelayResult } from "../monitor.ts";
@@ -352,6 +352,43 @@ export async function sendLiveReboot(): Promise<boolean> {
     warnNonAbort("sendLiveReboot", err);
     return false;
   }
+}
+
+export async function downloadSystemBackup(
+  currentPassword: string,
+  signal?: AbortSignal
+): Promise<{ filename: string; blob: Blob }> {
+  const res = await withConfirm(
+    "system.backup",
+    "router",
+    (token, sig) =>
+      httpRaw("/api/v1/system/backup", {
+        method: "POST",
+        body: { currentPassword },
+        confirmToken: token,
+        timeoutMs: 35_000,
+        signal: sig,
+      }),
+    signal
+  );
+  if (!res.ok) {
+    let msg = tr("导出配置备份失败");
+    try {
+      const parsed: unknown = await res.json();
+      if (isRecord(parsed)) {
+        if (typeof parsed.error === "string" && parsed.error) msg = parsed.error;
+        else if (typeof parsed.message === "string" && parsed.message) msg = parsed.message;
+      }
+    } catch (err) {
+      warnNonAbort("downloadSystemBackup.json", err);
+    }
+    throw new HttpError(res.status, msg);
+  }
+  const disp = res.headers.get("Content-Disposition") ?? "";
+  const match = disp.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] || "homelab-backup.tar.gz";
+  const blob = await res.blob();
+  return { filename, blob };
 }
 
 export interface LiveSpeedTestResult {

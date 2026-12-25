@@ -10,15 +10,18 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func sanitizeNikkiRule(raw string) (string, error) {
+	for _, ru := range raw {
+		if unicode.IsControl(ru) || ru == '\u0085' || ru == '\u2028' || ru == '\u2029' {
+			return "", fmt.Errorf("rule contains control characters")
+		}
+	}
 	r := strings.TrimSpace(raw)
 	if r == "" {
 		return "", nil
-	}
-	if strings.ContainsAny(r, "\r\n\x00") {
-		return "", fmt.Errorf("rule contains control characters")
 	}
 	if !strings.Contains(r, ",") {
 		return "", fmt.Errorf("invalid rule format (expected TYPE,VALUE,POLICY): %s", r)
@@ -27,13 +30,7 @@ func sanitizeNikkiRule(raw string) (string, error) {
 }
 
 func formatYamlScalar(s string) string {
-	// Quote if it contains YAML-significant punctuation or leading/trailing markers
-	if strings.ContainsAny(s, ":{}[]#&*!|>'\"%@`") {
-		escaped := strings.ReplaceAll(s, `\`, `\\`)
-		escaped = strings.ReplaceAll(escaped, `"`, `\"`)
-		return `"` + escaped + `"`
-	}
-	return s
+	return strconv.Quote(s)
 }
 
 func isNikkiRulesHeader(trim string) bool {

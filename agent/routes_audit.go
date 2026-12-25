@@ -77,6 +77,7 @@ var auditedWrites = map[string][2]string{
 	"/api/v1/nikki/rules":                  {"代理规则变更", "notice"},
 	"/api/v1/system/sqm":                   {"SQM 队列变更", "notice"},
 	"/api/v1/system/wan-reconnect":         {"WAN 重新拨号", "warn"},
+	"/api/v1/system/backup":                {"导出系统配置备份", "warn"},
 	"/api/v1/system/reboot":                {"主路由重启", "warn"},
 	"/api/v1/system/config-restore":        {"配置还原点还原", "warn"},
 	"/api/v1/system/sqm-mode":              {"SQM 模式变更", "notice"},

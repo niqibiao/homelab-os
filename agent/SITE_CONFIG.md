@@ -25,6 +25,7 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
 | --- | --- | --- |
 | `allowedHosts` | `string[]` | Hostnames/IPs permitted in HTTP `Host` / `Origin` checks (anti-DNS-rebinding). Loopback (`127.0.0.1`, `localhost`, `::1`) is always allowed. |
 | `speedHosts` | `string[]` | Dedicated speedtest virtual hosts (automatically included in `allowedHosts`). |
+| `publicSpeedHost` | `bool` | Allow unauthenticated access on `speedHosts` (default: `false`; requires normal authentication unless explicitly enabled). |
 | `privateDomains` | `string[]` | Internal/private root domains excluded from external DNS/analytics classification. |
 | `protectedDomains` | `string[]` | Domains protected against accidental local DNS rewrites (`homeassistant.local`, `localhost`, `local`, plus `allowedHosts` and `speedHosts` are always included). |
 

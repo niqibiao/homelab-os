@@ -38,13 +38,26 @@ func (m *Manager) RegisterTokenRoutes(mux *http.ServeMux, deps Deps) {
 }
 
 func (m *Manager) verifyAdminPassword(w http.ResponseWriter, r *http.Request, password string) (*ParsedConfig, bool) {
+	return m.VerifyAdminPassword(w, r, password, false)
+}
+
+// VerifyAdminPassword validates the current admin password with rate limiting and
+// concurrency bounds. When allowWhenDisabled is true, an explicitly disabled auth
+// config (or nil manager) returns ok without prompting for a password.
+func (m *Manager) VerifyAdminPassword(w http.ResponseWriter, r *http.Request, password string, allowWhenDisabled bool) (*ParsedConfig, bool) {
 	if m == nil {
+		if allowWhenDisabled {
+			return nil, true
+		}
 		httpx.WriteAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "鉴权模块未就绪")
 		return nil, false
 	}
 	now := time.Now()
 	cfg := m.CurrentConfig(now)
 	if cfg == nil || !cfg.enabled {
+		if allowWhenDisabled {
+			return cfg, true
+		}
 		httpx.WriteAPIError(w, http.StatusPreconditionRequired, httpx.CodePreconditionRequired, "请先启用管理密码后再配置接口令牌")
 		return nil, false
 	}

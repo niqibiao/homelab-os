@@ -33,6 +33,7 @@ type ExposureView struct {
 type ExposureDeps struct {
 	ReadUCI  func(ctx context.Context, pkg string) ([]InventorySection, error)
 	ReadUPnP func(ctx context.Context) UPnPStatus
+	ReadWAN  func(ctx context.Context) WANStatus
 	RunCmd   func(ctx context.Context, name string, args ...string) ([]byte, error)
 	Clients  ClientMaps
 }
@@ -54,10 +55,21 @@ func exposureProto(p string) string {
 }
 
 func StaticExposure(secs []InventorySection) []ExposureEntry {
+	return StaticExposureForZones(secs, false)
+}
+
+// StaticExposureForZones extracts configured firewall entries. When includeLANDNAT
+// is true (single-arm side-router mode), DNAT redirects with src="lan" are included.
+func StaticExposureForZones(secs []InventorySection, includeLANDNAT bool) []ExposureEntry {
 	var rows []ExposureEntry
 	for _, s := range secs {
 		o := s.Options
-		if o["enabled"] == "0" || (o["src"] != "wan" && o["src"] != "*") {
+		if o["enabled"] == "0" {
+			continue
+		}
+		src := o["src"]
+		isLANDNAT := includeLANDNAT && s.Kind == "redirect" && (o["target"] == "" || strings.EqualFold(o["target"], "DNAT")) && src == "lan"
+		if src != "wan" && src != "*" && !isLANDNAT {
 			continue
 		}
 		r := ExposureEntry{Source: "static", Family: o["family"], Target: o["dest_ip"], InternalPort: o["dest_port"]}
@@ -437,8 +449,19 @@ func MergeExposure(config, kernel []ExposureEntry, sources map[string]bool) Expo
 }
 
 func CollectExposure(ctx context.Context, deps ExposureDeps) ExposureView {
+	var wan WANStatus
+	if deps.ReadWAN != nil {
+		wan = deps.ReadWAN(ctx)
+	}
+	if wan.L3Device == "" {
+		if deps.RunCmd != nil {
+			wan = readWANStatusWith(ctx, deps.RunCmd)
+		} else {
+			wan = ReadWANStatus(ctx)
+		}
+	}
 	secs, err := deps.ReadUCI(ctx, "firewall")
-	rules := StaticExposure(secs)
+	rules := StaticExposureForZones(secs, wan.FallbackLAN)
 	leases := deps.ReadUPnP(ctx)
 	now := time.Now().Unix()
 	for _, l := range leases.Leases {
@@ -450,11 +473,8 @@ func CollectExposure(ctx context.Context, deps ExposureDeps) ExposureView {
 	data, nerr := deps.RunCmd(ctx, "nft", "-n", "list", "ruleset")
 	var kernel []ExposureEntry
 	var complete bool
-	if nerr == nil {
-		raw, statusErr := deps.RunCmd(ctx, "ubus", "call", "network.interface.wan", "status")
-		if statusErr == nil {
-			kernel, complete = KernelExposure(data, ParseWANStatus(raw).L3Device)
-		}
+	if nerr == nil && wan.L3Device != "" {
+		kernel, complete = KernelExposure(data, wan.L3Device)
 	}
 	out := MergeExposure(rules, kernel, map[string]bool{"static": err == nil, "upnp": leases.Known, "kernel": complete})
 	if deps.Clients.Mu != nil && deps.Clients.IPToName != nil {

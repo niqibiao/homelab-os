@@ -67,6 +67,7 @@ type SiteConfig struct {
 	RescuePort       int                    `json:"rescuePort,omitempty"`
 	AllowedHosts     []string               `json:"allowedHosts,omitempty"`
 	SpeedHosts       []string               `json:"speedHosts,omitempty"`
+	PublicSpeedHost  bool                   `json:"publicSpeedHost,omitempty"`
 	PrivateDomains   []string               `json:"privateDomains,omitempty"`
 	ProtectedDomains []string               `json:"protectedDomains,omitempty"`
 	APNodes          []APNode               `json:"apNodes,omitempty"`
@@ -425,6 +426,11 @@ func (s *SiteConfig) IsSpeedHost(host string) bool {
 	return strings.HasPrefix(h, "speed.")
 }
 
+// IsPublicSpeedHost reports whether host is explicitly allowed to serve speedtest endpoints without auth.
+func (s *SiteConfig) IsPublicSpeedHost(host string) bool {
+	return s != nil && s.PublicSpeedHost && s.IsSpeedHost(host)
+}
+
 // IsPrivateDomain reports whether domain matches any configured PrivateDomains (exact or subdomain).
 func (s *SiteConfig) IsPrivateDomain(domain string) bool {
 	if s == nil || len(s.privateDomSet) == 0 {
@@ -508,12 +514,15 @@ func (s *SiteConfig) PrimaryAPSSHTarget() string {
 	if host == "" {
 		host = ap.IP
 	}
-	if host == "" {
+	if host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t\r\n\x00") {
 		return ""
 	}
 	user := ap.SSHUser
 	if user == "" {
 		user = "root"
+	}
+	if strings.HasPrefix(user, "-") || strings.ContainsAny(user, " \t\r\n\x00") {
+		return ""
 	}
 	return user + "@" + host
 }

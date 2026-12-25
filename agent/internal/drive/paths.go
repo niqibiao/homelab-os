@@ -42,7 +42,9 @@ func RootsFromSite(site *config.SiteConfig) []Root {
 			continue
 		}
 		dataDir := site.RouterDataDirPath()
-		if dataDir != "" && !IsSubpath(filepath.Clean(r.Path), filepath.Clean(dataDir)) {
+		cleanRoot := filepath.Clean(r.Path)
+		cleanData := filepath.Clean(dataDir)
+		if dataDir != "" && !IsSubpath(cleanRoot, cleanData) && !IsSubpath(cleanData, cleanRoot) {
 			dataDir = ""
 		}
 		out = append(out, Root{
