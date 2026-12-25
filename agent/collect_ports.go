@@ -47,6 +47,9 @@ func readSysfsPorts(wanPort string) ([]rawPortRead, map[string]bool) {
 		}
 		present[name] = true
 		state := readTrim(filepath.Join(base, "operstate"))
+		if state == "unknown" && readTrim(filepath.Join(base, "carrier")) == "1" {
+			state = "up"
+		}
 		speed, speedErr := strconv.Atoi(readTrim(filepath.Join(base, "speed")))
 		speedOK := speedErr == nil && speed > 0
 		duplex := readTrim(filepath.Join(base, "duplex"))

@@ -2,6 +2,8 @@ package gateway
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -68,5 +70,45 @@ func TestAddressChangeWithoutPPPoERedial(t *testing.T) {
 	}
 	if len(journal.today) != 2 || journal.today[1].Redial || !journal.today[1].NewIP {
 		t.Fatal(journal.today)
+	}
+}
+
+func TestSingleArmLANFallback(t *testing.T) {
+	dumpWithDefault := []byte(`{"interface":[
+		{"interface":"lan","up":true,"proto":"static","device":"br-lan","l3_device":"br-lan",
+		 "ipv4-address":[{"address":"192.0.2.102","mask":24}],
+		 "route":[{"target":"0.0.0.0","mask":0,"nexthop":"192.0.2.1"}]}
+	]}`)
+	got := ParseWANAssignment(dumpWithDefault, "boot/3")
+	if got.IP != "192.0.2.102" || got.Protocol != "static" {
+		t.Fatalf("expected single-arm lan fallback assignment, got %+v", got)
+	}
+
+	dumpWithoutDefault := []byte(`{"interface":[
+		{"interface":"lan","up":true,"proto":"static","device":"br-lan","l3_device":"br-lan",
+		 "ipv4-address":[{"address":"192.0.2.102","mask":24}],
+		 "route":[]}
+	]}`)
+	if empty := ParseWANAssignment(dumpWithoutDefault, "boot/3"); empty.IP != "" {
+		t.Fatalf("lan without default route must not be treated as WAN, got %+v", empty)
+	}
+
+	tmp := t.TempDir()
+	brif := filepath.Join(tmp, "br-lan", "brif")
+	if err := os.MkdirAll(brif, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(brif, "eth0"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldDir := bridgePortsDir
+	bridgePortsDir = tmp
+	t.Cleanup(func() { bridgePortsDir = oldDir })
+
+	if port := resolveBridgePort("br-lan"); port != "eth0" {
+		t.Fatalf("expected resolved bridge port eth0, got %q", port)
+	}
+	if same := resolveBridgePort("eth1"); same != "eth1" {
+		t.Fatalf("expected non-bridge port unchanged, got %q", same)
 	}
 }

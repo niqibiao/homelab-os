@@ -52,9 +52,17 @@ func ParseWANAssignment(raw []byte, session string) WANAssignment {
 	}
 	var wan WANStatus
 	for _, nic := range status.Interfaces {
-		if nic.Name == "wan" {
+		if nic.Name == "wan" && nic.Up && nic.IPv4() != "" {
 			wan = nic.WANStatus
 			break
+		}
+	}
+	if wan.IPv4() == "" {
+		for _, nic := range status.Interfaces {
+			if nic.Name == "lan" && nic.Up && nic.hasDefaultRoute() && nic.IPv4() != "" {
+				wan = nic.WANStatus
+				break
+			}
 		}
 	}
 	out := WANAssignment{Session: session, IP: wan.IPv4(), Protocol: wan.Proto}
