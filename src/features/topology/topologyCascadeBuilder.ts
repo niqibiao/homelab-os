@@ -192,7 +192,7 @@ function buildVHostModel(
       const bandOk = !filters.bandFilter || filters.bandFilter === "all" || filters.bandFilter === "wired";
       const rateSum = (selfDown ?? 0) + (selfUp ?? 0);
       const rateOk = !filters.onlyActiveRate || rateSum >= 0.02;
-      const title = m.name || resolveGatewayTitle(snap.router);
+          const title = m.name || resolveGatewayTitle(snap.router);
       const ip = snap.router.gatewayIp || m.ip;
       const queryOk = matchesSearchFilter(`${title} ${ip || ""} ${tr("当前旁路由")}`, filters.filterQuery);
       if (showOnline && bandOk && rateOk && queryOk) {
