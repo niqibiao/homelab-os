@@ -417,11 +417,11 @@ export function TopologyNodeOverlay({
           if (node.kind === "ssid") return null;
           if (
             node.kind === "isp" ||
-            node.kind === "gateway" ||
             node.kind === "ap" ||
             node.kind === "mesh" ||
             node.kind === "switch" ||
-            node.kind === "hypervisor"
+            node.kind === "hypervisor" ||
+            (node.kind === "gateway" && !node.featured)
           ) {
             return (
               <TopologyBackboneCard
