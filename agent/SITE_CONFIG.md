@@ -33,7 +33,7 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
 
 - `apNodes[]`: Managed APs and Mesh satellites.
   - `id`, `name`, `model`, `ip`, `mac`, `isMesh`, `location`
-  - `sshHost`, `sshUser`, `sshKeyPath`: SSH coordinates used for radio telemetry on the primary AP (Xiaomi firmware: `trafficd`, `iwinfo`). Without `sshKeyPath` the AP is not polled.
+  - `sshHost`, `sshPort`, `sshUser`, `sshKeyPath`, `firmware`: SSH coordinates used for radio telemetry on the primary AP. `sshPort` defaults to `22` (validated in `1..65535`); `sshKeyPath` must be an absolute path without `..`, whitespace, control characters, or a leading `-`. `firmware` supports `auto` (default), `openwrt` (`trafficd`/`iwinfo`), and `asuswrt` (read-only Broadcom `wl`, `dnsmasq.leases`, `dhcp_staticlist`, `custom_clientlist`, `/tmp/clientlist.json`, and `/jffs/nmp_cl_json.js`). When `<DataDir>/ssh/known_hosts` is pre-populated, `StrictHostKeyChecking=yes` is enforced. Without `sshKeyPath` the AP is not polled.
   - `radioMacPrefix`: Lowercase substring identifying BSSIDs belonging to this AP.
   - `uplinkNode`, `uplinkBand`, `uplinkSsid`: Topology edge metadata.
   - `radios[]`: Maps wireless interface names (`ifname` exact match or `ifnamePrefix` prefix match) to `uplinkNode`, `band` (`5g` / `2.4g` / `iot`), and `ssid`.

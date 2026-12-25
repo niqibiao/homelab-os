@@ -298,6 +298,68 @@ func TestWireless_SiteConfigAPAndMeshMapping(t *testing.T) {
 	if got := site.PrimaryAPSourceLabel(); got != "LabAP-AX6000 (192.0.2.10) / iwinfo" {
 		t.Fatalf("PrimaryAPSourceLabel = %q, want LabAP-AX6000 (192.0.2.10) / iwinfo", got)
 	}
+	// Custom SSH port, firmware normalization, and strict known_hosts mode.
+	asusSite := &config.SiteConfig{
+		APNodes: []config.APNode{
+			{
+				ID:         "ap-asus",
+				Name:       "Example ASUS AP",
+				Model:      "Example-AX",
+				IP:         "192.0.2.20",
+				SSHHost:    "192.0.2.20",
+				SSHPort:    222,
+				SSHUser:    "apreader",
+				SSHKeyPath: "/opt/hl-home/ssh/ap_ed25519",
+				Firmware:   "ASUSWRT",
+			},
+		},
+	}
+	asusSite.Normalize()
+	if asusSite.PrimaryAPSSHPort() != 222 || asusSite.PrimaryAPFirmware() != "asuswrt" {
+		t.Fatalf("unexpected asus site port/firmware: %d / %q", asusSite.PrimaryAPSSHPort(), asusSite.PrimaryAPFirmware())
+	}
+	if got := asusSite.PrimaryAPSourceLabel(); got != "Example-AX (192.0.2.20) / wl" {
+		t.Fatalf("PrimaryAPSourceLabel(asuswrt) = %q", got)
+	}
+	badSite := &config.SiteConfig{
+		APNodes: []config.APNode{
+			{ID: "ap-bad1", SSHPort: -1, SSHKeyPath: "-oProxyCommand=bad", Firmware: "unknown-fw"},
+			{ID: "ap-bad2", SSHPort: 70000, SSHKeyPath: "/opt/hl/../secret"},
+			{ID: "ap-bad3", SSHKeyPath: "/opt/hl/bad path\nkey"},
+		},
+	}
+	badSite.Normalize()
+	for i, ap := range badSite.APNodes {
+		if ap.EffectiveSSHPort() != 22 || ap.SSHKeyPath != "" || ap.EffectiveFirmware() != "auto" {
+			t.Fatalf("badSite AP[%d] not sanitized: %+v", i, ap)
+		}
+	}
+	strictDataDir := t.TempDir()
+	sshDir := filepath.Join(strictDataDir, "ssh")
+	if err := os.MkdirAll(sshDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sshDir, "known_hosts"), []byte("[192.0.2.20]:222 ssh-ed25519 AAAATEST\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	setActiveDataDir(strictDataDir)
+	setActiveSite(asusSite)
+	strictArgs := apSSHArgs("echo ok", 3)
+	hasStrictYes := false
+	hasPort222 := false
+	for i, a := range strictArgs {
+		if a == "StrictHostKeyChecking=yes" {
+			hasStrictYes = true
+		}
+		if a == "-p" && i+1 < len(strictArgs) && strictArgs[i+1] == "222" {
+			hasPort222 = true
+		}
+	}
+	if !hasStrictYes || !hasPort222 {
+		t.Fatalf("expected StrictHostKeyChecking=yes and -p 222 in %v", strictArgs)
+	}
+	// Restore test env for subsequent checks.
+	setActiveSite(site)
 
 	// Exact + prefix radio interface classification and wired fallback
 	ifaceTests := []struct {

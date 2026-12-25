@@ -6,6 +6,7 @@ import { createServer } from "vite";
 let flow;
 let stats;
 let types;
+let builders;
 let vite;
 test.before(async () => {
   vite = await createServer({
@@ -14,6 +15,7 @@ test.before(async () => {
   });
   flow = await vite.ssrLoadModule("/src/features/topology/flowTube.ts");
   types = await vite.ssrLoadModule("/src/features/topology/topologyTypes.ts");
+  builders = await vite.ssrLoadModule("/src/features/topology/topologyBuilders.ts");
   stats = await vite.ssrLoadModule("/src/features/clients/latencyStats.ts");
 });
 test.after(() => vite.close());
@@ -72,4 +74,46 @@ test("folded access points survive a reload and bad saved data falls back to the
 
 test("turning the tree fits it whole, even right after a group was opened", () => {
   assert.match(read("src/components/UniFiFlowTopology.tsx"), /userPositioned\.current = false; anchor\.current = null; \}, \[orientation,/);
+});
+
+test("gateway title prefers host and virtual gateway label over splitting Virtual Gateway", () => {
+  assert.equal(types.resolveGatewayTitle({ host: "Shadow-GW", model: "Virtual Gateway (QEMU/KVM)", virtualized: true }), "Shadow-GW");
+  assert.equal(types.resolveGatewayTitle({ host: "", model: "Virtual Gateway (QEMU/KVM)", virtualized: true }), "虚拟网关");
+  assert.equal(types.resolveGatewayTitle({ host: "localhost", model: "Router-X", virtualized: false }), "Router-X");
+});
+
+test("desktop topology renders multi-column pods without 1220px clipping and excludes duplicate AP clients", () => {
+  const mkClient = (i, extra) => ({
+    id: `c-${i}`, name: `Device-${i}`, hostname: `dev-${i}`, model: "", mac: `02:00:00:00:00:${String(i).padStart(2, "0")}`,
+    ip: `192.0.2.${i}`, fixedIp: false, localDns: "--", zone: "internal", kind: "pc-tower", online: true,
+    historyRx: [], policy: "rule", topApps: [], blockedAdsToday: 0, ...extra,
+  });
+  const apNodes = [{
+    id: "ap-main", name: "Example AP", model: "Example-AX", location: "", ip: "192.0.2.2", mac: "02:00:00:00:01:01",
+    backhaul: "ETH", channel5g: "CH 44 / 80 MHz", channel24g: "CH 8 / 20 MHz", clients5g: 4, clients24g: 9, clientsIot: 0, clientsWired: 0, online: true,
+  }];
+  const clients = [
+    mkClient(2, { ip: "192.0.2.2", mac: "02:00:00:00:01:01", name: "Example AP", band: "wired", uplinkNodeId: "router" }),
+    ...Array.from({ length: 6 }, (_, i) => mkClient(10 + i, { name: `Server-${i}`, role: "server", band: "wired", uplinkNodeId: "router" })),
+    ...Array.from({ length: 4 }, (_, i) => mkClient(30 + i, { name: `Phone-${i}`, kind: "iphone", band: "5g", uplinkNodeId: "ap-main", signalDbm: -48 })),
+    ...Array.from({ length: 9 }, (_, i) => mkClient(50 + i, { name: `IoT-${i}`, kind: "smart-plug", band: "2.4g", uplinkNodeId: "ap-main", signalDbm: -55 })),
+  ];
+  const filtered = types.filterTopologyClients(clients, {
+    showOnline: true, showOffline: false, onlyActiveRate: false, uplinkFilter: "all", bandFilter: "all", query: "", apNodes,
+  });
+  assert.equal(filtered.some((c) => c.ip === "192.0.2.2"), false, "AP node must not duplicate as client card");
+  const { livingGroups, wiredDirect, bedroomClients } = types.groupTopologyClients(filtered, "link");
+  const graph = builders.buildHorizontalGraph({
+    snap: { router: { host: "Shadow-GW", model: "Virtual Gateway (QEMU/KVM)", virtualized: true }, apNodes, clients, wanOnline: true },
+    groupBy: "link", livingGroups, wiredDirect, bedroomClients, onlineCount: filtered.length,
+    collapsed: types.DESKTOP_COLLAPSED_DEFAULT, narrow: false, orientation: "horizontal",
+  });
+  assert.equal(graph.nodes.find((n) => n.id === "gateway")?.title, "Shadow-GW");
+  assert.ok(graph.canvasW > 1220, `expected full unclipped pod width > 1220, got ${graph.canvasW}`);
+  assert.ok(graph.pods.some((p) => p.collapsibleKey === "router-infra" && p.cols === 3));
+  const iotPod = graph.pods.find((p) => p.collapsibleKey === "band-24g");
+  assert.ok(iotPod && iotPod.cols === 3);
+  const iotLeafXs = new Set(graph.nodes.filter((n) => n.podId === iotPod.id && n.kind !== "ssid").map((n) => Math.round(n.x)));
+  assert.equal(iotLeafXs.size, 3, "9-device 2.4G pod must arrange across 3 distinct X columns");
+  assert.ok(graph.spotEdges.length > graph.edges.length, "spotlight edges must include pod members");
 });

@@ -242,6 +242,7 @@ export interface LiveTelemetryPayload {
     hostname: string;
     alias?: string;
     model?: string;
+    role?: string;
     fixedIp?: boolean;
     online: boolean;
     iface?: string;

@@ -93,6 +93,7 @@ export interface ClientDevice {
   alias?: string;
   hostname: string;
   model: string;
+  role?: string;
   mac: string;
   ip: string;
   fixedIp: boolean;
@@ -449,6 +450,7 @@ export interface NetworkSnapshot {
   tick: number;
   scenario: SimScenario;
   router: {
+    host?: string;
     model: string;
     cpuModel: string;
     osVersion: string;

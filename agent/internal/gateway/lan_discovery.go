@@ -29,12 +29,13 @@ const (
 // HostnameInput collects multi-source hostname hints in priority order.
 // Device alias from the panel database (ClientTelemetry.Alias) always outranks Hostname.
 type HostnameInput struct {
-	IP             string
-	KnownHostName  string
-	EthersName     string
-	HostsName      string
-	DHCPName       string
-	ReverseDNSName string
+	IP               string
+	KnownHostName    string
+	RouterClientName string
+	EthersName       string
+	HostsName        string
+	DHCPName         string
+	ReverseDNSName   string
 }
 
 // CleanHostname strips control runes and rejects empty, wildcard, localhost, and bare-IP strings.
@@ -66,9 +67,9 @@ func CleanHostname(raw string) string {
 }
 
 // ResolveHostname selects the highest-priority valid hostname or falls back to the IP.
-// Order: knownHosts > /etc/ethers > /etc/hosts > dhcp.leases/static/AP > reverse DNS > IP.
+// Order: knownHosts > router client table > /etc/ethers > /etc/hosts > dhcp.leases/static/AP > reverse DNS > IP.
 func ResolveHostname(in HostnameInput) string {
-	for _, cand := range []string{in.KnownHostName, in.EthersName, in.HostsName, in.DHCPName, in.ReverseDNSName} {
+	for _, cand := range []string{in.KnownHostName, in.RouterClientName, in.EthersName, in.HostsName, in.DHCPName, in.ReverseDNSName} {
 		if clean := CleanHostname(cand); clean != "" {
 			return clean
 		}

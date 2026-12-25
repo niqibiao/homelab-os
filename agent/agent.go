@@ -18,6 +18,7 @@ import (
 	hw "homelab-agent/internal/hardware"
 	"homelab-agent/internal/registry"
 	"homelab-agent/internal/store"
+	"homelab-agent/internal/wireless"
 )
 
 var (
@@ -198,6 +199,7 @@ type agentTelemetryCaches struct {
 type agentWirelessState struct {
 	mu              sync.Mutex
 	apClients       map[string]apClientInfo
+	apHints         map[string]wireless.RouterClientHint
 	apLastOk        time.Time
 	apFailures      failureStreak
 	radiosMu        sync.Mutex
@@ -308,6 +310,7 @@ func NewAgent(cfg Config) *Agent {
 		},
 		wireless: agentWirelessState{
 			apClients: make(map[string]apClientInfo),
+			apHints:   make(map[string]wireless.RouterClientHint),
 		},
 		ops: agentOpsLocks{
 			proxyTestSem: make(chan struct{}, 1),

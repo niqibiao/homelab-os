@@ -338,7 +338,7 @@ func TestCollectionPipelinePreservesIPConflictAsHTTP409(t *testing.T) {
 		t.Fatalf("expected neighbor-vs-DHCP IP conflict for 192.0.2.50, got %+v", nextConflicts)
 	}
 	bestByIP := selectBestClientsByIP(byMAC, nil, map[string]bool{"02:00:00:00:01:11": true, "02:00:00:00:01:22": true}, reach, failed)
-	_, nextIPToName, nextIPToMac, nextMacToIPv4 := buildClientsAndIPv4Maps(a, byMAC, bestByIP, nil, reach)
+	_, nextIPToName, nextIPToMac, nextMacToIPv4 := buildClientsAndIPv4Maps(a, byMAC, bestByIP, nil, nil, reach)
 	applyIPv6NeighborsAndSwap(a, byMAC, nextIPToName, nextIPToMac, nextMacToIPv4, nextConflicts)
 
 	parsedAuth := a.sub.auth.currentConfig(time.Now())
@@ -365,7 +365,7 @@ func TestCollectionPipelinePreservesIPConflictAsHTTP409(t *testing.T) {
 	}
 	nextConflictsDup := detectIPConflicts(byMACDup)
 	bestDup := selectBestClientsByIP(byMACDup, nil, map[string]bool{"02:00:00:00:01:11": true}, map[string]bool{"02:00:00:00:01:11": true}, nil)
-	_, ipNames2, ipMacs2, macV42 := buildClientsAndIPv4Maps(a, byMACDup, bestDup, nil, map[string]bool{"02:00:00:00:01:11": true})
+	_, ipNames2, ipMacs2, macV42 := buildClientsAndIPv4Maps(a, byMACDup, bestDup, nil, nil, map[string]bool{"02:00:00:00:01:11": true})
 	applyIPv6NeighborsAndSwap(a, byMACDup, ipNames2, ipMacs2, macV42, nextConflictsDup)
 
 	req = httptest.NewRequest(http.MethodPost, "https://homelab.example/api/v1/services", bytes.NewBufferString(`{"ip":"192.0.2.51","port":8080,"proto":"http","name":"Conflict Service 2"}`))

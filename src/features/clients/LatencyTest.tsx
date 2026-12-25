@@ -6,6 +6,7 @@ import { useDeferPageUpdate } from "../../engine/pageUpdate.ts";
 import { HardwareGlyph } from "../../components/HardwareGlyph";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { CenteredModal, ModalHeader } from "../../components/v5/UniFiPrimitives";
+import { resolveGatewayTitle } from "../topology/topologyTypes";
 import { summarizeLatency } from "./latencyStats";
 
 const TOTAL = 20;
@@ -129,7 +130,7 @@ function LatencyDialog({ client, snap, onClose }: { client: ClientDevice; snap: 
             <IspCarrierLogo carrierId={snap.router.ispCarrierId} size={30} />
           </HopNode>
           <Hop label={wan > 0 ? fmtHop(wan) : "—"} />
-          <HopNode label={snap.router.model ? snap.router.model.split(" ")[0] : tr("主路由")}>
+          <HopNode label={resolveGatewayTitle(snap.router)}>
             <HardwareGlyph kind="gateway" ports={snap.ports} size="sm" />
           </HopNode>
           <Hop label={deviceHop} dashed={client.band !== "wired"} />

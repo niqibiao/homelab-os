@@ -11,6 +11,7 @@ import (
 	"homelab-agent/internal/config"
 	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/store"
+	"homelab-agent/internal/wireless"
 )
 
 func readStaticDHCPMACs() map[string]string {
@@ -47,7 +48,7 @@ func readStaticDHCPMACs() map[string]string {
 
 func (a *Agent) readClients(connsByIP map[string]int) []ClientTelemetry {
 	staticMACs := readStaticDHCPMACs()
-	apSnapshot := snapshotAPClients(a)
+	apSnapshot, apHints := snapshotAPState(a)
 
 	byMAC, hasDhcpLease := readDHCPLeases(staticMACs, apSnapshot, connsByIP)
 	var isVerified func(string) bool
@@ -58,11 +59,12 @@ func (a *Agent) readClients(connsByIP map[string]int) []ClientTelemetry {
 		}
 	}
 	neighReachable, neighFailed, ipClaims := mergeIPv4NeighborsWithVerified(byMAC, staticMACs, apSnapshot, connsByIP, a.siteConfig(), isVerified)
-	applyMultiSourceHostnames(a, byMAC, staticMACs, apSnapshot)
+	mergeOnlineAPStations(byMAC, staticMACs, apSnapshot, connsByIP, a.siteConfig(), ipClaims)
+	applyMultiSourceHostnamesWithHints(a, byMAC, staticMACs, apSnapshot, apHints)
 	nextIPConflicts := detectIPConflicts(byMAC, ipClaims)
 	bestByIP := selectBestClientsByIP(byMAC, apSnapshot, hasDhcpLease, neighReachable, neighFailed)
 
-	list, nextIPToName, nextIPToMac, nextMacToIPv4 := buildClientsAndIPv4Maps(a, byMAC, bestByIP, apSnapshot, neighReachable)
+	list, nextIPToName, nextIPToMac, nextMacToIPv4 := buildClientsAndIPv4Maps(a, byMAC, bestByIP, apSnapshot, apHints, neighReachable)
 	populateRouterLocalIPs(nextIPToName, a.siteConfig().RouterDisplayName())
 	applyIPv6NeighborsAndSwap(a, byMAC, nextIPToName, nextIPToMac, nextMacToIPv4, nextIPConflicts)
 
@@ -78,14 +80,58 @@ func (a *Agent) readClients(connsByIP map[string]int) []ClientTelemetry {
 	return list
 }
 
-func snapshotAPClients(a *Agent) map[string]apClientInfo {
+func snapshotAPState(a *Agent) (map[string]apClientInfo, map[string]wireless.RouterClientHint) {
 	a.wireless.mu.Lock()
 	defer a.wireless.mu.Unlock()
 	apSnapshot := make(map[string]apClientInfo, len(a.wireless.apClients))
 	for k, v := range a.wireless.apClients {
 		apSnapshot[k] = v
 	}
-	return apSnapshot
+	hints := make(map[string]wireless.RouterClientHint, len(a.wireless.apHints))
+	for k, v := range a.wireless.apHints {
+		hints[k] = v
+	}
+	return apSnapshot, hints
+}
+
+func mergeOnlineAPStations(
+	byMAC map[string]*ClientTelemetry,
+	staticMACs map[string]string,
+	apSnapshot map[string]apClientInfo,
+	connsByIP map[string]int,
+	site *config.SiteConfig,
+	ipClaims map[string]map[string]struct{},
+) {
+	for mac, ap := range apSnapshot {
+		if byMAC[mac] != nil || !ap.Online || ap.Band == "wired" {
+			continue
+		}
+		if !gw.IsUsableClientMAC(mac) || !isLANClientIP(ap.IP, site) {
+			continue
+		}
+		host := ap.Hostname
+		if host == "" {
+			if sn := staticMACs[mac]; sn != "" {
+				host = sn
+			} else {
+				host = ap.IP
+			}
+		}
+		_, isFixed := staticMACs[mac]
+		byMAC[mac] = &ClientTelemetry{
+			MAC:        mac,
+			IP:         ap.IP,
+			Hostname:   host,
+			FixedIP:    isFixed || ap.FixedIP,
+			Online:     true,
+			Interface:  "br-lan",
+			Band:       ap.Band,
+			SSID:       ap.SSID,
+			UplinkNode: ap.UplinkNode,
+			Conns:      connsByIP[ap.IP],
+		}
+		addIPClaim(ipClaims, ap.IP, mac)
+	}
 }
 
 func readDHCPLeases(
@@ -153,6 +199,16 @@ func addIPClaim(claims map[string]map[string]struct{}, ip, mac string) {
 }
 
 func applyMultiSourceHostnames(a *Agent, byMAC map[string]*ClientTelemetry, staticMACs map[string]string, apSnapshot map[string]apClientInfo) {
+	applyMultiSourceHostnamesWithHints(a, byMAC, staticMACs, apSnapshot, nil)
+}
+
+func applyMultiSourceHostnamesWithHints(
+	a *Agent,
+	byMAC map[string]*ClientTelemetry,
+	staticMACs map[string]string,
+	apSnapshot map[string]apClientInfo,
+	apHints map[string]wireless.RouterClientHint,
+) {
 	hosts := gw.ReadHostsFile("/etc/hosts")
 	ethers := gw.ReadEthersFile("/etc/ethers")
 	site := a.siteConfig()
@@ -164,28 +220,42 @@ func applyMultiSourceHostnames(a *Agent, byMAC map[string]*ClientTelemetry, stat
 		var knownName string
 		if kh, ok := site.LookupKnownHost(mac, c.IP); ok {
 			knownName = kh.Name
+			if kh.Role != "" {
+				c.Role = kh.Role
+			}
+		}
+		routerName := ""
+		if h, ok := apHints[mac]; ok {
+			if h.FixedIP {
+				c.FixedIP = true
+			}
+			routerName = h.Hostname
+		}
+		if routerName == "" {
+			if ap, ok := apSnapshot[mac]; ok {
+				routerName = ap.Hostname
+			}
 		}
 		dhcpName := c.Hostname
 		if dhcpName == "" || dhcpName == "*" || dhcpName == c.IP {
 			if sn := staticMACs[mac]; sn != "" {
 				dhcpName = sn
-			} else if ap, ok := apSnapshot[mac]; ok && ap.Hostname != "" {
-				dhcpName = ap.Hostname
 			} else {
 				dhcpName = ""
 			}
 		}
 		ptrName := ""
-		if knownName == "" && ethers[mac] == "" && hosts[c.IP] == "" && dhcpName == "" && a.sub.lanDisc != nil {
+		if knownName == "" && routerName == "" && ethers[mac] == "" && hosts[c.IP] == "" && dhcpName == "" && a.sub.lanDisc != nil {
 			ptrName = a.sub.lanDisc.LookupPTRCached(ctx, c.IP)
 		}
 		c.Hostname = gw.ResolveHostname(gw.HostnameInput{
-			IP:             c.IP,
-			KnownHostName:  knownName,
-			EthersName:     ethers[mac],
-			HostsName:      hosts[c.IP],
-			DHCPName:       dhcpName,
-			ReverseDNSName: ptrName,
+			IP:               c.IP,
+			KnownHostName:    knownName,
+			RouterClientName: routerName,
+			EthersName:       ethers[mac],
+			HostsName:        hosts[c.IP],
+			DHCPName:         dhcpName,
+			ReverseDNSName:   ptrName,
 		})
 	}
 }
@@ -435,6 +505,7 @@ func buildClientsAndIPv4Maps(
 	byMAC map[string]*ClientTelemetry,
 	bestByIP map[string]string,
 	apSnapshot map[string]apClientInfo,
+	apHints map[string]wireless.RouterClientHint,
 	neighReachable map[string]bool,
 ) ([]ClientTelemetry, map[string]string, map[string]string, map[string]string) {
 	a.clients.mu.Lock()
@@ -450,6 +521,13 @@ func buildClientsAndIPv4Maps(
 			continue
 		}
 		c.Model = a.clients.clientModels[mac]
+		if c.Model == "" {
+			if ap, ok := apSnapshot[mac]; ok && ap.Model != "" {
+				c.Model = ap.Model
+			} else if h, ok := apHints[mac]; ok && h.Model != "" {
+				c.Model = h.Model
+			}
+		}
 		if alias, ok := a.clients.aliases[mac]; ok && alias != "" {
 			c.Alias = alias
 		}

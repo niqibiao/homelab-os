@@ -101,6 +101,7 @@ export function mergeLiveTelemetry(
 
   const nextRouterRaw = {
     ...base.router,
+    host: cleanStr(sys.host) || base.router.host,
     model,
     cpuModel,
     virtualized: virtualized || undefined,

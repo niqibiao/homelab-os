@@ -5,6 +5,7 @@ import { fitTree } from "./observe/topologyLayout";
 import { spotlightPath } from "./observe/spotlight";
 import type { NetworkSnapshot } from "../types/network";
 import {
+  DESKTOP_COLLAPSED_DEFAULT,
   restoreCollapsed,
   bindTouchAndSafariPinch,
   buildTopologyGraph,
@@ -74,13 +75,15 @@ export function FlowTree({
   const anchor = useRef<string | null>(null);
 
   const narrow = useCompactLayout();
-  const collapseKey = narrow ? "hl-topo-collapsed-m2" : "hl-topo-collapsed-2";
+  const collapseKey = narrow ? "hl-topo-collapsed-m2" : "hl-topo-collapsed-3";
   const orientKey = narrow ? "hl-topo-orient-m" : "hl-topo-orient";
   const [orientation, setOrientation] = useState<"horizontal" | "vertical">(() => {
     const saved = readStored(orientKey);
     return saved === "horizontal" || saved === "vertical" ? saved : narrow ? "vertical" : "horizontal";
   });
-  const [savedGroups, setCollapsed] = useState<Record<string, boolean>>(() => restoreCollapsed(readStored(collapseKey)));
+  const [savedGroups, setCollapsed] = useState<Record<string, boolean>>(() =>
+    restoreCollapsed(readStored(collapseKey), narrow ? undefined : DESKTOP_COLLAPSED_DEFAULT),
+  );
 
   useEffect(() => {
     try {
@@ -185,20 +188,19 @@ export function FlowTree({
   const collapsed = useMemo<Record<string, boolean>>(() => (forceExpandSsids ? {} : savedGroups), [forceExpandSsids, savedGroups]);
 
   const onlineClients = useMemo(
-    () => filterTopologyClients(snap.clients, { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query }),
-    [snap.clients, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
+    () => filterTopologyClients(snap.clients, { showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query, apNodes: snap.apNodes }),
+    [snap.clients, snap.apNodes, bandFilter, query, showOnline, showOffline, onlyActiveRate, uplinkFilter],
   );
 
   const { livingGroups, wiredDirect, bedroomClients } = useMemo(() => groupTopologyClients(onlineClients, groupBy), [onlineClients, groupBy]);
 
-  const { nodes, edges, canvasW: rawCanvasW, canvasH, right } = useMemo(
+  const { nodes, edges, pods, spotEdges, canvasW, canvasH } = useMemo(
     () => buildTopologyGraph({ snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount: onlineClients.length, collapsed, narrow, orientation }),
     [snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineClients.length, collapsed, narrow, orientation],
   );
-  const canvasW = orientation === "horizontal" && !narrow ? Math.min(1220, right + 135) : rawCanvasW;
   const nodesRef = useRef(nodes);
   nodesRef.current = nodes;
-  const spot = useMemo(() => spotlightPath(nodes, edges, spotlightId), [nodes, edges, spotlightId]);
+  const spot = useMemo(() => spotlightPath(nodes, spotEdges, spotlightId), [nodes, spotEdges, spotlightId]);
 
   const viewport = useCallback(() => {
     const el = containerRef.current!;
@@ -264,8 +266,8 @@ export function FlowTree({
         >
           <div ref={stageRef} style={{ width: Math.round(canvasW * zoom), height: Math.round(canvasH * zoom) }} className="relative">
             <div style={{ width: canvasW, height: canvasH, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="relative">
-              <TopologyCanvasView edges={edges} canvasW={canvasW} canvasH={canvasH} animating orientation={orientation} spotEdges={spot ? spot.edges : null} />
-              <TopologyNodeOverlay nodes={nodes} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
+              <TopologyCanvasView edges={edges} canvasW={canvasW} canvasH={canvasH} animating orientation={orientation} spotEdges={spot ? spot.edges : null} reach={narrow ? undefined : 0} />
+              <TopologyNodeOverlay nodes={nodes} pods={pods} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
             </div>
           </div>
         </div>

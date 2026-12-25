@@ -81,6 +81,7 @@ export function TopologyCanvasView({
   animating,
   orientation,
   spotEdges,
+  reach,
 }: {
   edges: TopoEdge[];
   canvasW: number;
@@ -88,10 +89,12 @@ export function TopologyCanvasView({
   animating: boolean;
   orientation: "horizontal" | "vertical";
   spotEdges: Set<string> | null;
+  reach?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isVert = orientation === "vertical";
-  const tubes = useMemo(() => buildTubes(edges, isVert, isVert ? 0 : 14), [edges, isVert]);
+  const edgeReach = reach !== undefined ? reach : isVert ? 0 : 14;
+  const tubes = useMemo(() => buildTubes(edges, isVert, edgeReach), [edges, isVert, edgeReach]);
   const tubesRef = useRef<TubeEdge[]>(tubes);
   tubesRef.current = tubes;
   const spotEdgesRef = useRef<Set<string> | null>(spotEdges);

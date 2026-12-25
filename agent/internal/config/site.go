@@ -38,8 +38,10 @@ type APNode struct {
 	IP             string        `json:"ip,omitempty"`
 	MAC            string        `json:"mac,omitempty"`
 	SSHHost        string        `json:"sshHost,omitempty"`
+	SSHPort        int           `json:"sshPort,omitempty"`
 	SSHUser        string        `json:"sshUser,omitempty"`
 	SSHKeyPath     string        `json:"sshKeyPath,omitempty"`
+	Firmware       string        `json:"firmware,omitempty"`
 	IsMesh         bool          `json:"isMesh,omitempty"`
 	Location       string        `json:"location,omitempty"`
 	RadioMACPrefix string        `json:"radioMacPrefix,omitempty"`
@@ -252,8 +254,12 @@ func (s *SiteConfig) normalize() {
 		ap.Model = strings.TrimSpace(ap.Model)
 		ap.IP = strings.TrimSpace(ap.IP)
 		ap.SSHHost = strings.TrimSpace(ap.SSHHost)
+		if ap.SSHPort < 0 || ap.SSHPort > 65535 {
+			ap.SSHPort = 0
+		}
 		ap.SSHUser = strings.TrimSpace(ap.SSHUser)
-		ap.SSHKeyPath = strings.TrimSpace(ap.SSHKeyPath)
+		ap.SSHKeyPath = cleanSSHKeyPath(ap.SSHKeyPath)
+		ap.Firmware = normalizeAPFirmware(ap.Firmware)
 		ap.Location = strings.TrimSpace(ap.Location)
 		ap.RadioMACPrefix = strings.ToLower(strings.TrimSpace(ap.RadioMACPrefix))
 		if norm := normalizeMAC(ap.MAC); norm != "" {
@@ -537,8 +543,12 @@ func (s *SiteConfig) PrimaryAPSSHTarget() string {
 // PrimaryAPSourceLabel returns a human-readable source string for /api/v1/radios.
 func (s *SiteConfig) PrimaryAPSourceLabel() string {
 	ap, ok := s.PrimaryAP()
+	suffix := " / iwinfo"
+	if ok && ap.EffectiveFirmware() == "asuswrt" {
+		suffix = " / wl"
+	}
 	if !ok {
-		return "AP / iwinfo"
+		return "AP" + suffix
 	}
 	label := ap.Model
 	if label == "" {
@@ -548,9 +558,58 @@ func (s *SiteConfig) PrimaryAPSourceLabel() string {
 		label = "AP"
 	}
 	if ap.IP != "" {
-		return fmt.Sprintf("%s (%s) / iwinfo", label, ap.IP)
+		return fmt.Sprintf("%s (%s)%s", label, ap.IP, suffix)
 	}
-	return label + " / iwinfo"
+	return label + suffix
+}
+
+// EffectiveSSHPort returns the configured AP SSH port if within 1..65535, otherwise 22.
+func (ap APNode) EffectiveSSHPort() int {
+	if ap.SSHPort >= 1 && ap.SSHPort <= 65535 {
+		return ap.SSHPort
+	}
+	return 22
+}
+
+// EffectiveFirmware returns the normalized firmware adapter mode ("auto", "openwrt", or "asuswrt").
+func (ap APNode) EffectiveFirmware() string {
+	return normalizeAPFirmware(ap.Firmware)
+}
+
+// PrimaryAPSSHPort returns the SSH port for the primary AP (default 22).
+func (s *SiteConfig) PrimaryAPSSHPort() int {
+	if ap, ok := s.PrimaryAP(); ok {
+		return ap.EffectiveSSHPort()
+	}
+	return 22
+}
+
+// PrimaryAPFirmware returns the firmware adapter mode for the primary AP ("auto", "openwrt", or "asuswrt").
+func (s *SiteConfig) PrimaryAPFirmware() string {
+	if ap, ok := s.PrimaryAP(); ok {
+		return ap.EffectiveFirmware()
+	}
+	return "auto"
+}
+
+func normalizeAPFirmware(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "openwrt", "asuswrt":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "auto"
+	}
+}
+
+func cleanSSHKeyPath(raw string) string {
+	p := strings.TrimSpace(raw)
+	if p == "" || strings.HasPrefix(p, "-") || hasUnsafePathRune(p) || strings.Contains(p, "..") {
+		return ""
+	}
+	if !filepath.IsAbs(p) && !strings.HasPrefix(p, "/") {
+		return ""
+	}
+	return p
 }
 
 // APByMAC looks up an AP node by MAC address (case-insensitive).

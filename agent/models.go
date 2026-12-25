@@ -80,11 +80,14 @@ type dockerStatSample struct {
 }
 
 type apClientInfo struct {
+	IP            string
 	Ifname        string
 	UplinkNode    string
 	Band          string
 	SSID          string
 	Hostname      string
+	Model         string
+	FixedIP       bool
 	Online        bool
 	UptimeSec     int64
 	SignalDbm     int

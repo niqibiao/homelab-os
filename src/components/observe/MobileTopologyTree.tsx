@@ -22,6 +22,7 @@ import {
   groupTopologyClients,
   measuredRates,
   rateLabel,
+  resolveGatewayTitle,
   type LivingBucketModel,
   type TopologyGroupBy,
 } from "../../features/topology/topologyTypes";
@@ -337,8 +338,9 @@ export function MobileTopologyTree({
         uplinkFilter,
         bandFilter,
         query,
+        apNodes: snap.apNodes,
       }),
-    [snap.clients, showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query],
+    [snap.clients, snap.apNodes, showOnline, showOffline, onlyActiveRate, uplinkFilter, bandFilter, query],
   );
 
   const { wiredDirect, apBranches, directBuckets } = useMemo(() => {
@@ -424,7 +426,7 @@ export function MobileTopologyTree({
   const wiredRates = useMemo(() => measuredRates(wiredDirect), [wiredDirect]);
   const wiredActive = (wiredRates.rxMbps ?? 0) + (wiredRates.txMbps ?? 0) > 0.0005;
   const upPortCount = snap.ports.filter((p) => p.status !== "down").length;
-  const gwTitle = snap.router.model ? snap.router.model.split(" ")[0] : tr("主路由");
+  const gwTitle = resolveGatewayTitle(snap.router);
 
   return (
     <>

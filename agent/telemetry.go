@@ -459,7 +459,7 @@ func (a *Agent) refreshAsyncMetrics() {
 	go func() {
 		defer recoverTask("async.ap")
 		defer wg.Done()
-		apMap, apOk := fetchXiaomiAPTrafficd(a.life.ctx)
+		apMap, apHints, apRadios, apOk := fetchAPClients(a.life.ctx)
 		if a.life.ctx.Err() != nil {
 			return
 		}
@@ -467,12 +467,24 @@ func (a *Agent) refreshAsyncMetrics() {
 		a.wireless.mu.Lock()
 		if apOk {
 			a.wireless.apClients = apMap
+			if apHints != nil {
+				a.wireless.apHints = apHints
+			}
 			a.wireless.apLastOk = time.Now()
+			if len(apRadios) > 0 {
+				a.wireless.cachedRadios = apRadios
+				a.wireless.radiosChecked = a.wireless.apLastOk
+				a.wireless.radiosSampled = a.wireless.apLastOk
+				a.wireless.radiosUpdatedAt = a.wireless.apLastOk.In(cstZone).Format("15:04:05")
+			}
 		} else if !a.wireless.apLastOk.IsZero() && time.Since(a.wireless.apLastOk) > 60*time.Second {
 			a.wireless.apClients = make(map[string]apClientInfo)
 		}
 		a.wireless.mu.Unlock()
-		if needRadioCheck && a.life.ctx.Err() == nil {
+		if apOk && len(apRadios) > 0 && a.sub.radioHistory != nil {
+			a.sub.radioHistory.Record(time.Now(), apRadios, apMap)
+		}
+		if needRadioCheck && len(apRadios) == 0 && a.life.ctx.Err() == nil {
 			a.refreshRadios(false)
 		}
 	}()

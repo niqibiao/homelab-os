@@ -3,10 +3,15 @@ import type { ApRadioNode, ClientDevice, NetworkSnapshot } from "../../types/net
 import { phoneTree } from "../../components/observe/topologyLayout";
 import {
   buildBuckets,
+  formatClientCompactLink,
   formatClientLinkTag,
+  isInfraServerClient,
   measuredRates,
+  podColumns,
+  resolveGatewayTitle,
   type BuildGraphInput,
   type LivingBucketModel,
+  type TopoClusterPod,
   type TopoEdge,
   type TopoNode,
   type TopologyGroupBy,
@@ -42,6 +47,33 @@ interface LayoutMetrics {
   wiredGap: number;
   startCursor: number;
 }
+
+export interface TopologyGraphResult {
+  nodes: TopoNode[];
+  edges: TopoEdge[];
+  pods: TopoClusterPod[];
+  spotEdges: TopoEdge[];
+  right: number;
+  canvasW: number;
+  canvasH: number;
+}
+
+const POD_CARD_W = 220;
+const POD_CARD_H = 62;
+const POD_COL_GAP = 10;
+const POD_ROW_GAP = 8;
+const POD_PAD_X = 12;
+const POD_HEADER_H = 38;
+const POD_PAD_BOTTOM = 10;
+const POD_COLLAPSED_W = 248;
+const POD_COLLAPSED_H = 44;
+
+const WAN_W = 148;
+const WAN_H = 84;
+const GW_W = 178;
+const GW_H = 94;
+const AP_W = 180;
+const AP_H = 94;
 
 function partitionByApNodes(
   snap: NetworkSnapshot,
@@ -84,7 +116,514 @@ function partitionByApNodes(
   return { apBranches, directBuckets: buildBuckets(unassigned, groupBy) };
 }
 
-function computeTreeLayout(
+function splitWiredBuckets(wiredDirect: ClientDevice[]): LivingBucketModel[] {
+  if (wiredDirect.length === 0) return [];
+  const infra = wiredDirect.filter(isInfraServerClient);
+  const plain = wiredDirect.filter((c) => !isInfraServerClient(c));
+  const out: LivingBucketModel[] = [];
+  if (infra.length > 0) {
+    out.push({
+      key: "router-infra",
+      label: tr("服务器与虚拟化"),
+      badge: tr("服务器与虚拟化"),
+      color: "var(--u5-blue)",
+      icon: "server",
+      clients: infra,
+      ...measuredRates(infra),
+    });
+  }
+  if (plain.length > 0) {
+    const label = infra.length > 0 ? tr("有线终端") : tr("有线直连 (ETH)");
+    out.push({
+      key: "router-wired",
+      label,
+      badge: label,
+      color: "var(--u5-ok)",
+      icon: "wired",
+      clients: plain,
+      ...measuredRates(plain),
+    });
+  }
+  return out;
+}
+
+function measurePodBox(bucket: LivingBucketModel, isCollapsed: boolean) {
+  const count = bucket.clients.length;
+  if (isCollapsed || count === 0) {
+    return { w: POD_COLLAPSED_W, h: POD_COLLAPSED_H, cols: 1, rows: 0 };
+  }
+  const cols = podColumns(count);
+  const rows = Math.ceil(count / cols);
+  const w = POD_PAD_X * 2 + cols * POD_CARD_W + (cols - 1) * POD_COL_GAP;
+  const h = POD_HEADER_H + rows * POD_CARD_H + (rows - 1) * POD_ROW_GAP + POD_PAD_BOTTOM;
+  return { w, h, cols, rows };
+}
+
+function makeApSubtitle(ap: ApRadioNode): string | undefined {
+  const parts: string[] = [];
+  if (ap.ip) parts.push(ap.ip);
+  const chParts: string[] = [];
+  if (ap.channel5g) chParts.push("5G");
+  if (ap.channel24g) chParts.push("2.4G");
+  if (chParts.length > 0) parts.push(chParts.join("/"));
+  if (parts.length === 0 && ap.location) parts.push(ap.location);
+  return parts.length > 0 ? parts.join("  ") : undefined;
+}
+
+function emitPod(
+  bucket: LivingBucketModel,
+  x: number,
+  y: number,
+  isCollapsed: boolean,
+  online: boolean,
+  nodes: TopoNode[],
+  pods: TopoClusterPod[],
+  spotEdges: TopoEdge[],
+) {
+  const box = measurePodBox(bucket, isCollapsed);
+  const podId = `pod-${bucket.key}`;
+  const clientNodeIds: string[] = [];
+  if (!isCollapsed) {
+    bucket.clients.forEach((c, idx) => {
+      const col = idx % box.cols;
+      const row = Math.floor(idx / box.cols);
+      const cx = x + POD_PAD_X + col * (POD_CARD_W + POD_COL_GAP) + POD_CARD_W / 2;
+      const cy = y + POD_HEADER_H + row * (POD_CARD_H + POD_ROW_GAP) + POD_CARD_H / 2;
+      clientNodeIds.push(c.id);
+      nodes.push({
+        id: c.id,
+        x: cx,
+        y: cy,
+        title: c.alias || c.name,
+        ip: c.ip || undefined,
+        linkTag: formatClientCompactLink(c),
+        band: c.band,
+        signalDbm: c.signalDbm,
+        podId,
+        cardW: POD_CARD_W,
+        cardH: POD_CARD_H,
+        kind: c.kind,
+        rxMbps: c.rxMbps,
+        txMbps: c.txMbps,
+        online: c.online,
+        clientId: c.id,
+      });
+      spotEdges.push({
+        id: `spot-${podId}-${c.id}`,
+        from: podId,
+        to: c.id,
+        x1: x + box.w / 2,
+        y1: y + box.h / 2,
+        x2: cx,
+        y2: cy,
+        rxMbps: c.rxMbps,
+        txMbps: c.txMbps,
+      });
+    });
+  }
+  const pod: TopoClusterPod = {
+    id: podId,
+    collapsibleKey: bucket.key,
+    title: bucket.label,
+    count: bucket.clients.length,
+    color: bucket.color,
+    icon: bucket.icon,
+    x,
+    y,
+    w: box.w,
+    h: box.h,
+    cols: box.cols,
+    collapsed: isCollapsed,
+    rxMbps: bucket.rxMbps,
+    txMbps: bucket.txMbps,
+    online,
+    clientNodeIds,
+  };
+  pods.push(pod);
+  nodes.push({
+    id: podId,
+    x: x + box.w / 2,
+    y: y + box.h / 2,
+    title: bucket.label,
+    kind: "ssid",
+    podId,
+    rxMbps: bucket.rxMbps,
+    txMbps: bucket.txMbps,
+    online,
+    collapsibleKey: bucket.key,
+    collapsedCount: bucket.clients.length,
+  });
+  return pod;
+}
+
+function buildDesktopHorizontalPodGraph(input: BuildGraphInput): TopologyGraphResult {
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed } = input;
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const pods: TopoClusterPod[] = [];
+  const spotEdges: TopoEdge[] = [];
+  const totalDown = snap.router.wan1DownMbps;
+  const totalUp = snap.router.wan1UpMbps;
+
+  const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
+  const { apBranches, directBuckets } = partitionByApNodes(snap, allWireless, groupBy);
+  const gwDirectBuckets = [...splitWiredBuckets(wiredDirect), ...directBuckets];
+  const hasAp = apBranches.length > 0;
+
+  const padY = 32;
+  const padX = 36;
+  const podGapY = 16;
+  const sectionGapY = 30;
+  const apGapY = 26;
+
+  const wanX = padX + WAN_W / 2;
+  const gwX = wanX + WAN_W / 2 + 64 + GW_W / 2;
+  const apX = gwX + GW_W / 2 + 64 + AP_W / 2;
+  const podLeftX = hasAp ? apX + AP_W / 2 + 64 : gwX + GW_W / 2 + 72;
+
+  let curY = padY;
+  let directBottom = padY;
+  const directPods: TopoClusterPod[] = [];
+
+  if (!collapsed.gateway && gwDirectBuckets.length > 0) {
+    gwDirectBuckets.forEach((bucket, idx) => {
+      if (idx > 0) curY += podGapY;
+      const isCol = Boolean(collapsed[bucket.key]);
+      const pod = emitPod(bucket, podLeftX, curY, isCol, true, nodes, pods, spotEdges);
+      directPods.push(pod);
+      curY += pod.h;
+    });
+    directBottom = curY;
+  }
+
+  const apEntries: Array<{ branch: ApBranchModel; apY: number; pods: TopoClusterPod[] }> = [];
+  if (!collapsed.gateway && apBranches.length > 0) {
+    if (directPods.length > 0) curY += sectionGapY;
+    const apSectionStart = curY;
+    apBranches.forEach((branch, idx) => {
+      if (idx > 0) curY += apGapY;
+      const bStart = curY;
+      const bPods: TopoClusterPod[] = [];
+      if (!collapsed[branch.ap.id] && branch.buckets.length > 0) {
+        branch.buckets.forEach((bucket, bIdx) => {
+          if (bIdx > 0) curY += podGapY;
+          const isCol = Boolean(collapsed[bucket.key]);
+          const pod = emitPod(bucket, podLeftX, curY, isCol, branch.ap.online, nodes, pods, spotEdges);
+          bPods.push(pod);
+          curY += pod.h;
+        });
+      }
+      const bSpan = curY - bStart;
+      const apY = bSpan >= AP_H ? bStart + bSpan / 2 : bStart + AP_H / 2;
+      if (bSpan < AP_H) curY = bStart + AP_H;
+      apEntries.push({ branch, apY, pods: bPods });
+    });
+    void apSectionStart;
+  }
+
+  const contentBottom = Math.max(curY, padY + GW_H);
+  let gwY = (padY + contentBottom) / 2;
+  // Place gateway near the horizontal corridor between wired direct pods and AP branches so curves never cross AP cards.
+  if (!collapsed.gateway && directPods.length > 0 && apEntries.length > 0) {
+    gwY = directBottom + sectionGapY / 2;
+  } else if (collapsed.gateway) {
+    gwY = 180;
+  }
+
+  const wanNode: TopoNode = {
+    id: "isp",
+    x: wanX,
+    y: gwY,
+    cardW: WAN_W,
+    cardH: WAN_H,
+    title: "Internet (WAN)",
+    subtitle: snap.router.wanPublicIp || snap.router.wanIp || undefined,
+    kind: "isp",
+    carrierId: snap.router.ispCarrierId,
+    rxMbps: totalDown,
+    txMbps: totalUp,
+    online: snap.wanOnline,
+  };
+  const gwNode: TopoNode = {
+    id: "gateway",
+    x: gwX,
+    y: gwY,
+    cardW: GW_W,
+    cardH: GW_H,
+    title: resolveGatewayTitle(snap.router),
+    subtitle: snap.router.gatewayIp || undefined,
+    kind: "gateway",
+    rxMbps: totalDown,
+    txMbps: totalUp,
+    online: true,
+    collapsibleKey: "gateway",
+    collapsedCount: onlineCount,
+  };
+  nodes.unshift(wanNode, gwNode);
+
+  const eIspGw: TopoEdge = {
+    id: "e-isp-gw",
+    from: "isp",
+    to: "gateway",
+    x1: wanX + WAN_W / 2,
+    y1: gwY,
+    x2: gwX - GW_W / 2,
+    y2: gwY,
+    rxMbps: totalDown,
+    txMbps: totalUp,
+  };
+  edges.push(eIspGw);
+  spotEdges.push(eIspGw);
+
+  if (!collapsed.gateway) {
+    for (const pod of directPods) {
+      const e: TopoEdge = {
+        id: `e-gw-${pod.collapsibleKey}`,
+        from: "gateway",
+        to: pod.id,
+        x1: gwX + GW_W / 2,
+        y1: gwY,
+        x2: pod.x,
+        y2: pod.y + pod.h / 2,
+        rxMbps: pod.rxMbps,
+        txMbps: pod.txMbps,
+      };
+      edges.push(e);
+      spotEdges.push(e);
+    }
+    for (const entry of apEntries) {
+      const { branch, apY, pods: bPods } = entry;
+      const apNode: TopoNode = {
+        id: branch.ap.id,
+        x: apX,
+        y: apY,
+        cardW: AP_W,
+        cardH: AP_H,
+        title: branch.ap.name || branch.ap.id,
+        subtitle: makeApSubtitle(branch.ap),
+        kind: branch.isMesh ? "mesh" : "ap",
+        rxMbps: branch.rxMbps,
+        txMbps: branch.txMbps,
+        online: branch.ap.online,
+        clientId: branch.clientId,
+        collapsibleKey: branch.ap.id,
+        collapsedCount: branch.clients.length,
+      };
+      nodes.push(apNode);
+      const eGwAp: TopoEdge = {
+        id: `e-gw-${branch.ap.id}`,
+        from: "gateway",
+        to: apNode.id,
+        x1: gwX + GW_W / 2,
+        y1: gwY,
+        x2: apX - AP_W / 2,
+        y2: apY,
+        rxMbps: branch.rxMbps,
+        txMbps: branch.txMbps,
+        isWirelessMesh: branch.isMesh,
+      };
+      edges.push(eGwAp);
+      spotEdges.push(eGwAp);
+      for (const pod of bPods) {
+        const eApPod: TopoEdge = {
+          id: `e-ap-${branch.ap.id}-${pod.collapsibleKey}`,
+          from: apNode.id,
+          to: pod.id,
+          x1: apX + AP_W / 2,
+          y1: apY,
+          x2: pod.x,
+          y2: pod.y + pod.h / 2,
+          rxMbps: pod.rxMbps,
+          txMbps: pod.txMbps,
+        };
+        edges.push(eApPod);
+        spotEdges.push(eApPod);
+      }
+    }
+  }
+
+  const maxRight = pods.reduce((m, p) => Math.max(m, p.x + p.w), gwX + GW_W / 2);
+  const canvasW = Math.round(maxRight + padX);
+  const canvasH = collapsed.gateway ? 360 : Math.round(Math.max(contentBottom + padY, 420));
+  return { nodes, edges, pods, spotEdges, right: maxRight, canvasW, canvasH };
+}
+
+function buildDesktopVerticalPodGraph(input: BuildGraphInput): TopologyGraphResult {
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed } = input;
+  const nodes: TopoNode[] = [];
+  const edges: TopoEdge[] = [];
+  const pods: TopoClusterPod[] = [];
+  const spotEdges: TopoEdge[] = [];
+  const totalDown = snap.router.wan1DownMbps;
+  const totalUp = snap.router.wan1UpMbps;
+
+  const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
+  const { apBranches, directBuckets } = partitionByApNodes(snap, allWireless, groupBy);
+  const gwDirectBuckets = [...splitWiredBuckets(wiredDirect), ...directBuckets];
+
+  const padX = 36;
+  const podGapX = 20;
+  const wanY = 66;
+  const gwY = 204;
+  const rowDirectY = 342;
+  const apY = 342;
+  const apPodsY = 492;
+
+  let curX = padX;
+  const directPods: TopoClusterPod[] = [];
+  if (!collapsed.gateway) {
+    for (const bucket of gwDirectBuckets) {
+      const pod = emitPod(bucket, curX, rowDirectY, Boolean(collapsed[bucket.key]), true, nodes, pods, spotEdges);
+      directPods.push(pod);
+      curX += pod.w + podGapX;
+    }
+  }
+
+  const apEntries: Array<{ branch: ApBranchModel; apX: number; pods: TopoClusterPod[] }> = [];
+  if (!collapsed.gateway) {
+    for (const branch of apBranches) {
+      const startX = curX;
+      const bPods: TopoClusterPod[] = [];
+      if (!collapsed[branch.ap.id] && branch.buckets.length > 0) {
+        branch.buckets.forEach((bucket, idx) => {
+          if (idx > 0) curX += podGapX;
+          const pod = emitPod(bucket, curX, apPodsY, Boolean(collapsed[bucket.key]), branch.ap.online, nodes, pods, spotEdges);
+          bPods.push(pod);
+          curX += pod.w;
+        });
+      }
+      const span = Math.max(AP_W, curX - startX);
+      const centerX = startX + span / 2;
+      curX = startX + span + podGapX;
+      apEntries.push({ branch, apX: centerX, pods: bPods });
+    }
+  }
+
+  const maxRight = Math.max(curX - podGapX + padX, 720);
+  const center = collapsed.gateway ? maxRight / 2 : maxRight / 2;
+
+  nodes.unshift(
+    {
+      id: "isp",
+      x: center,
+      y: wanY,
+      cardW: WAN_W,
+      cardH: WAN_H,
+      title: "Internet (WAN)",
+      subtitle: snap.router.wanPublicIp || snap.router.wanIp || undefined,
+      kind: "isp",
+      carrierId: snap.router.ispCarrierId,
+      rxMbps: totalDown,
+      txMbps: totalUp,
+      online: snap.wanOnline,
+    },
+    {
+      id: "gateway",
+      x: center,
+      y: gwY,
+      cardW: GW_W,
+      cardH: GW_H,
+      title: resolveGatewayTitle(snap.router),
+      subtitle: snap.router.gatewayIp || undefined,
+      kind: "gateway",
+      rxMbps: totalDown,
+      txMbps: totalUp,
+      online: true,
+      collapsibleKey: "gateway",
+      collapsedCount: onlineCount,
+    },
+  );
+
+  const eIspGw: TopoEdge = {
+    id: "e-isp-gw",
+    from: "isp",
+    to: "gateway",
+    x1: center,
+    y1: wanY + WAN_H / 2,
+    x2: center,
+    y2: gwY - GW_H / 2,
+    rxMbps: totalDown,
+    txMbps: totalUp,
+  };
+  edges.push(eIspGw);
+  spotEdges.push(eIspGw);
+
+  for (const pod of directPods) {
+    const e: TopoEdge = {
+      id: `e-gw-${pod.collapsibleKey}`,
+      from: "gateway",
+      to: pod.id,
+      x1: center,
+      y1: gwY + GW_H / 2,
+      x2: pod.x + pod.w / 2,
+      y2: pod.y,
+      rxMbps: pod.rxMbps,
+      txMbps: pod.txMbps,
+    };
+    edges.push(e);
+    spotEdges.push(e);
+  }
+  for (const { branch, apX, pods: bPods } of apEntries) {
+    nodes.push({
+      id: branch.ap.id,
+      x: apX,
+      y: apY,
+      cardW: AP_W,
+      cardH: AP_H,
+      title: branch.ap.name || branch.ap.id,
+      subtitle: makeApSubtitle(branch.ap),
+      kind: branch.isMesh ? "mesh" : "ap",
+      rxMbps: branch.rxMbps,
+      txMbps: branch.txMbps,
+      online: branch.ap.online,
+      clientId: branch.clientId,
+      collapsibleKey: branch.ap.id,
+      collapsedCount: branch.clients.length,
+    });
+    const eGwAp: TopoEdge = {
+      id: `e-gw-${branch.ap.id}`,
+      from: "gateway",
+      to: branch.ap.id,
+      x1: center,
+      y1: gwY + GW_H / 2,
+      x2: apX,
+      y2: apY - AP_H / 2,
+      rxMbps: branch.rxMbps,
+      txMbps: branch.txMbps,
+      isWirelessMesh: branch.isMesh,
+    };
+    edges.push(eGwAp);
+    spotEdges.push(eGwAp);
+    for (const pod of bPods) {
+      const eApPod: TopoEdge = {
+        id: `e-ap-${branch.ap.id}-${pod.collapsibleKey}`,
+        from: branch.ap.id,
+        to: pod.id,
+        x1: apX,
+        y1: apY + AP_H / 2,
+        x2: pod.x + pod.w / 2,
+        y2: pod.y,
+        rxMbps: pod.rxMbps,
+        txMbps: pod.txMbps,
+      };
+      edges.push(eApPod);
+      spotEdges.push(eApPod);
+    }
+  }
+
+  const maxBottom = pods.reduce((m, p) => Math.max(m, p.y + p.h), gwY + GW_H / 2);
+  return {
+    nodes,
+    edges,
+    pods,
+    spotEdges,
+    right: maxRight,
+    canvasW: Math.round(maxRight),
+    canvasH: collapsed.gateway ? 320 : Math.round(maxBottom + 36),
+  };
+}
+
+function computeMobileTreeLayout(
   wiredDirect: ClientDevice[],
   directBuckets: LivingBucketModel[],
   apBranches: ApBranchModel[],
@@ -112,12 +651,7 @@ function computeTreeLayout(
       const vis = collapsed[g.key] ? [] : g.clients;
       const blockSpan = (Math.max(1, vis.length) - 1) * metrics.pitch;
       const center = cursor + blockSpan / 2;
-      directLayouts.push({
-        group: g,
-        center,
-        leafPositions: vis.map((_, i) => cursor + i * metrics.pitch),
-        visibleClients: vis,
-      });
+      directLayouts.push({ group: g, center, leafPositions: vis.map((_, i) => cursor + i * metrics.pitch), visibleClients: vis });
       anchorPositions.push(center);
       cursor += blockSpan + metrics.pitch + metrics.ssidGap;
     }
@@ -132,12 +666,7 @@ function computeTreeLayout(
         for (const g of branch.buckets) {
           const vis = collapsed[g.key] ? [] : g.clients;
           const blockSpan = (Math.max(1, vis.length) - 1) * metrics.pitch;
-          bucketLayouts.push({
-            group: g,
-            center: cursor + blockSpan / 2,
-            leafPositions: vis.map((_, i) => cursor + i * metrics.pitch),
-            visibleClients: vis,
-          });
+          bucketLayouts.push({ group: g, center: cursor + blockSpan / 2, leafPositions: vis.map((_, i) => cursor + i * metrics.pitch), visibleClients: vis });
           cursor += blockSpan + metrics.pitch + metrics.ssidGap;
         }
       } else {
@@ -153,159 +682,44 @@ function computeTreeLayout(
   return { hasWired, wiredVisible, wiredCenter, wiredLeafPositions, directLayouts, apLayouts, anchorPositions, cursor };
 }
 
-function makeWiredNode(x: number, y: number, count: number, rxMbps?: number, txMbps?: number): TopoNode {
-  return {
-    id: "ssid-router-wired",
-    x,
-    y,
-    title: tr("有线直连 (ETH)"),
-    badge: tr("有线直连 (ETH)"),
-    badgeColor: "var(--u5-blue)",
-    badgeIcon: "wired",
-    kind: "ssid",
-    rxMbps,
-    txMbps,
-    online: true,
-    collapsibleKey: "router-wired",
-    collapsedCount: count,
-  };
-}
-
-function makeSsidNode(x: number, y: number, group: LivingBucketModel, online: boolean): TopoNode {
-  return {
-    id: `ssid-${group.key}`,
-    x,
-    y,
-    title: group.label,
-    badge: group.label,
-    badgeColor: group.color,
-    badgeIcon: group.icon,
-    kind: "ssid",
-    rxMbps: group.rxMbps,
-    txMbps: group.txMbps,
-    online,
-    collapsibleKey: group.key,
-    collapsedCount: group.clients.length,
-  };
-}
-
-function makeApNode(branch: ApBranchModel, x: number, y: number): TopoNode {
-  return {
-    id: branch.ap.id,
-    x,
-    y,
-    title: branch.ap.name || branch.ap.id,
-    subtitle: branch.ap.location || undefined,
-    kind: branch.isMesh ? "mesh" : "ap",
-    rxMbps: branch.rxMbps,
-    txMbps: branch.txMbps,
-    online: branch.ap.online,
-    clientId: branch.clientId,
-    collapsibleKey: branch.ap.id,
-    collapsedCount: branch.clients.length,
-  };
-}
-
-function makeClientNode(c: ClientDevice, x: number, y: number, withLinkSubtitle: boolean): TopoNode {
-  return {
-    id: c.id,
-    x,
-    y,
-    title: c.alias || c.name,
-    ...(withLinkSubtitle ? { subtitle: formatClientLinkTag(c) } : {}),
-    kind: c.kind,
-    rxMbps: c.rxMbps,
-    txMbps: c.txMbps,
-    online: c.online,
-    clientId: c.id,
-  };
-}
-
-function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
-  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed, narrow } = input;
+function buildMobileOrientedGraph(input: BuildGraphInput, isVertical: boolean): TopologyGraphResult {
+  const { snap, groupBy, livingGroups, wiredDirect, bedroomClients, onlineCount, collapsed } = input;
   const outNodes: TopoNode[] = [];
   const outEdges: TopoEdge[] = [];
   const totalDown = snap.router.wan1DownMbps;
   const totalUp = snap.router.wan1UpMbps;
   const { rxMbps: wiredDown, txMbps: wiredUp } = measuredRates(wiredDirect);
-
   const allWireless = [...livingGroups.flatMap((g) => g.clients), ...bedroomClients];
   const { apBranches, directBuckets } = partitionByApNodes(snap, allWireless, groupBy);
   const hasAp = apBranches.length > 0;
-
-  const padH = narrow ? 32 : 50;
-  const ssidGapH = narrow ? 0 : 30;
-  const layout = computeTreeLayout(
+  const layout = computeMobileTreeLayout(
     wiredDirect,
     directBuckets,
     apBranches,
     collapsed,
     isVertical
       ? { pitch: 148, ssidGap: 48, apGap: 64, wiredGap: 64, startCursor: 96 }
-      : { pitch: groupBy === "type" ? 106 : 94, ssidGap: ssidGapH, apGap: narrow ? 8 : 46, wiredGap: ssidGapH, startCursor: padH + 18 },
+      : { pitch: groupBy === "type" ? 106 : 94, ssidGap: 0, apGap: 8, wiredGap: 0, startCursor: 50 },
   );
 
-  const canvasWDesktop = isVertical ? (collapsed.gateway ? 680 : Math.max(820, Math.round(layout.cursor + 96))) : 0;
-  const canvasHDesktop = isVertical
-    ? collapsed.gateway ? 360 : hasAp ? 790 : 640
-    : collapsed.gateway ? 360 : Math.max(460, Math.round(layout.cursor + padH));
-
-  const rootSpan = isVertical ? canvasWDesktop : canvasHDesktop;
-  const middle =
-    collapsed.gateway || layout.anchorPositions.length === 0
-      ? rootSpan / 2
-      : Math.round((Math.min(...layout.anchorPositions) + Math.max(...layout.anchorPositions)) / 2);
-  // A branch almost level with the gateway gets a straight link, not a slightly bent one.
-  const rootPos = layout.anchorPositions.find((p) => !collapsed.gateway && Math.abs(p - middle) <= 16) ?? middle;
-
+  const rootPos = collapsed.gateway || layout.anchorPositions.length === 0
+    ? 340
+    : Math.round((Math.min(...layout.anchorPositions) + Math.max(...layout.anchorPositions)) / 2);
   const pt = (depth: number, spread: number) => (isVertical ? { x: spread, y: depth } : { x: depth, y: spread });
-  const pushEdge = (
-    id: string,
-    from: TopoNode,
-    to: TopoNode,
-    fromOff: number,
-    toOff: number,
-    rxMbps?: number,
-    txMbps?: number,
-    isWirelessMesh?: boolean,
-  ) => {
+  const pushEdge = (id: string, from: TopoNode, to: TopoNode, fromOff: number, toOff: number, rxMbps?: number, txMbps?: number, isWirelessMesh?: boolean) => {
     outEdges.push({
-      id,
-      from: from.id,
-      to: to.id,
+      id, from: from.id, to: to.id,
       x1: isVertical ? from.x : from.x + fromOff,
       y1: isVertical ? from.y + fromOff : from.y - 14,
       x2: isVertical ? to.x : to.x - toOff,
       y2: isVertical ? to.y - toOff : to.y - 14,
-      rxMbps,
-      txMbps,
+      rxMbps, txMbps,
       ...(isWirelessMesh !== undefined ? { isWirelessMesh } : {}),
     });
   };
 
-  const ispPos = pt(isVertical ? 58 : 92, rootPos);
-  const gwPos = pt(isVertical ? 204 : 310, rootPos);
-  const isp: TopoNode = {
-    id: "isp",
-    ...ispPos,
-    title: "Internet (WAN)",
-    kind: "isp",
-    carrierId: snap.router.ispCarrierId,
-    rxMbps: totalDown,
-    txMbps: totalUp,
-    online: snap.wanOnline,
-  };
-  const gw: TopoNode = {
-    id: "gateway",
-    ...gwPos,
-    title: snap.router.model ? snap.router.model.split(" ")[0] : tr("主路由"),
-    kind: "gateway",
-    rxMbps: totalDown,
-    txMbps: totalUp,
-    online: true,
-    collapsibleKey: "gateway",
-    collapsedCount: onlineCount,
-  };
+  const isp: TopoNode = { id: "isp", ...pt(isVertical ? 58 : 92, rootPos), title: "Internet (WAN)", kind: "isp", carrierId: snap.router.ispCarrierId, rxMbps: totalDown, txMbps: totalUp, online: snap.wanOnline };
+  const gw: TopoNode = { id: "gateway", ...pt(isVertical ? 204 : 310, rootPos), title: resolveGatewayTitle(snap.router), kind: "gateway", rxMbps: totalDown, txMbps: totalUp, online: true, collapsibleKey: "gateway", collapsedCount: onlineCount };
   outNodes.push(isp, gw);
   pushEdge("e-isp-gw", isp, gw, isVertical ? 34 : 30, isVertical ? 34 : 46, totalDown, totalUp);
 
@@ -314,83 +728,52 @@ function buildOrientedGraph(input: BuildGraphInput, isVertical: boolean) {
   const apSsidDepth = isVertical ? 540 : 795;
   const directLeafDepth = isVertical ? 560 : hasAp ? 1075 : 880;
   const apLeafDepth = isVertical ? 716 : 1075;
-  const gwOut = isVertical ? 52 : 56;
-  const ssidIn = isVertical ? 26 : 84;
-  const ssidOut = isVertical ? 38 : 84;
-
-  const appendLeaves = (
-    parent: TopoNode,
-    clients: ClientDevice[],
-    positions: number[],
-    leafDepth: number,
-    edgePrefix: string,
-    withSubtitle: boolean,
-  ) => {
+  const appendLeaves = (parent: TopoNode, clients: ClientDevice[], positions: number[], depth: number, prefix: string, withSub: boolean) => {
     clients.forEach((c, idx) => {
-      const pos = pt(leafDepth, positions[idx]);
-      const leaf = makeClientNode(c, pos.x, pos.y, withSubtitle);
+      const leaf: TopoNode = { id: c.id, ...pt(depth, positions[idx]), title: c.alias || c.name, ...(withSub ? { subtitle: formatClientLinkTag(c) } : {}), kind: c.kind, rxMbps: c.rxMbps, txMbps: c.txMbps, online: c.online, clientId: c.id };
       outNodes.push(leaf);
-      pushEdge(`${edgePrefix}${c.id}`, parent, leaf, ssidOut, 34, c.rxMbps, c.txMbps);
+      pushEdge(`${prefix}${c.id}`, parent, leaf, isVertical ? 38 : 84, 34, c.rxMbps, c.txMbps);
     });
   };
 
   if (!collapsed.gateway) {
     if (layout.hasWired) {
-      const wp = pt(directSsidDepth, layout.wiredCenter);
-      const wiredNode = makeWiredNode(wp.x, wp.y, wiredDirect.length, wiredDown, wiredUp);
-      outNodes.push(wiredNode);
-      pushEdge(isVertical ? "e-gw-wired-v" : "e-gw-wired", gw, wiredNode, gwOut, ssidIn, wiredDown, wiredUp);
-      appendLeaves(wiredNode, layout.wiredVisible, layout.wiredLeafPositions, directLeafDepth, isVertical ? "e-wv-" : "e-w-", false);
+      const wn: TopoNode = { id: "ssid-router-wired", ...pt(directSsidDepth, layout.wiredCenter), title: tr("有线直连 (ETH)"), badge: tr("有线直连 (ETH)"), badgeColor: "var(--u5-blue)", badgeIcon: "wired", kind: "ssid", rxMbps: wiredDown, txMbps: wiredUp, online: true, collapsibleKey: "router-wired", collapsedCount: wiredDirect.length };
+      outNodes.push(wn);
+      pushEdge(isVertical ? "e-gw-wired-v" : "e-gw-wired", gw, wn, isVertical ? 52 : 56, isVertical ? 26 : 84, wiredDown, wiredUp);
+      appendLeaves(wn, layout.wiredVisible, layout.wiredLeafPositions, directLeafDepth, isVertical ? "e-wv-" : "e-w-", false);
     }
-
     for (const dl of layout.directLayouts) {
-      const sp = pt(directSsidDepth, dl.center);
-      const ssidNode = makeSsidNode(sp.x, sp.y, dl.group, true);
-      outNodes.push(ssidNode);
-      pushEdge(`e-gw-${dl.group.key}`, gw, ssidNode, gwOut, ssidIn, dl.group.rxMbps, dl.group.txMbps);
-      appendLeaves(ssidNode, dl.visibleClients, dl.leafPositions, directLeafDepth, isVertical ? "e-dv-" : "e-d-", groupBy === "type");
+      const sn: TopoNode = { id: `ssid-${dl.group.key}`, ...pt(directSsidDepth, dl.center), title: dl.group.label, badge: dl.group.label, badgeColor: dl.group.color, badgeIcon: dl.group.icon, kind: "ssid", rxMbps: dl.group.rxMbps, txMbps: dl.group.txMbps, online: true, collapsibleKey: dl.group.key, collapsedCount: dl.group.clients.length };
+      outNodes.push(sn);
+      pushEdge(`e-gw-${dl.group.key}`, gw, sn, isVertical ? 52 : 56, isVertical ? 26 : 84, dl.group.rxMbps, dl.group.txMbps);
+      appendLeaves(sn, dl.visibleClients, dl.leafPositions, directLeafDepth, isVertical ? "e-dv-" : "e-d-", groupBy === "type");
     }
-
     for (const { branch, center, bucketLayouts } of layout.apLayouts) {
-      const apPos = pt(apDepth, center);
-      const apNode = makeApNode(branch, apPos.x, apPos.y);
-      outNodes.push(apNode);
-      pushEdge(`e-gw-${branch.ap.id}`, gw, apNode, gwOut, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh);
+      const an: TopoNode = { id: branch.ap.id, ...pt(apDepth, center), title: branch.ap.name || branch.ap.id, subtitle: branch.ap.location || undefined, kind: branch.isMesh ? "mesh" : "ap", rxMbps: branch.rxMbps, txMbps: branch.txMbps, online: branch.ap.online, clientId: branch.clientId, collapsibleKey: branch.ap.id, collapsedCount: branch.clients.length };
+      outNodes.push(an);
+      pushEdge(`e-gw-${branch.ap.id}`, gw, an, isVertical ? 52 : 56, isVertical ? 38 : 30, branch.rxMbps, branch.txMbps, branch.isMesh);
       for (const sl of bucketLayouts) {
-        const sp = pt(apSsidDepth, sl.center);
-        const ssidNode = makeSsidNode(sp.x, sp.y, sl.group, branch.ap.online);
-        outNodes.push(ssidNode);
-        pushEdge(
-          `e-ap-${branch.ap.id}-${sl.group.key}`,
-          apNode,
-          ssidNode,
-          isVertical ? 54 : 36,
-          isVertical ? 28 : 84,
-          sl.group.rxMbps,
-          sl.group.txMbps,
-        );
-        appendLeaves(ssidNode, sl.visibleClients, sl.leafPositions, apLeafDepth, "e-s-", groupBy === "type");
+        const sn: TopoNode = { id: `ssid-${sl.group.key}`, ...pt(apSsidDepth, sl.center), title: sl.group.label, badge: sl.group.label, badgeColor: sl.group.color, badgeIcon: sl.group.icon, kind: "ssid", rxMbps: sl.group.rxMbps, txMbps: sl.group.txMbps, online: branch.ap.online, collapsibleKey: sl.group.key, collapsedCount: sl.group.clients.length };
+        outNodes.push(sn);
+        pushEdge(`e-ap-${branch.ap.id}-${sl.group.key}`, an, sn, isVertical ? 54 : 36, isVertical ? 28 : 84, sl.group.rxMbps, sl.group.txMbps);
+        appendLeaves(sn, sl.visibleClients, sl.leafPositions, apLeafDepth, "e-s-", groupBy === "type");
       }
     }
   }
-
-  const right = outNodes.reduce((max, node) => Math.max(max, node.x), gw.x);
-  const sized = narrow
-    ? phoneTree(outNodes, outEdges, isVertical)
-    : isVertical
-      ? { canvasW: canvasWDesktop, canvasH: canvasHDesktop }
-      : { canvasW: Math.min(1220, right + 135), canvasH: canvasHDesktop };
-  return { nodes: outNodes, edges: outEdges, right, ...sized };
+  const right = outNodes.reduce((m, n) => Math.max(m, n.x), gw.x);
+  const sized = phoneTree(outNodes, outEdges, isVertical);
+  return { nodes: outNodes, edges: outEdges, pods: [], spotEdges: outEdges, right, ...sized };
 }
 
-export function buildHorizontalGraph(input: BuildGraphInput) {
-  return buildOrientedGraph(input, false);
+export function buildHorizontalGraph(input: BuildGraphInput): TopologyGraphResult {
+  return input.narrow ? buildMobileOrientedGraph(input, false) : buildDesktopHorizontalPodGraph(input);
 }
 
-export function buildVerticalGraph(input: BuildGraphInput) {
-  return buildOrientedGraph(input, true);
+export function buildVerticalGraph(input: BuildGraphInput): TopologyGraphResult {
+  return input.narrow ? buildMobileOrientedGraph(input, true) : buildDesktopVerticalPodGraph(input);
 }
 
-export function buildTopologyGraph(input: BuildGraphInput) {
+export function buildTopologyGraph(input: BuildGraphInput): TopologyGraphResult {
   return input.orientation === "horizontal" ? buildHorizontalGraph(input) : buildVerticalGraph(input);
 }

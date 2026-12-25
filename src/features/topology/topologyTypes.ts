@@ -1,5 +1,5 @@
 import { tr } from "../../i18n/index.ts";
-import type { ClientDevice, DeviceKind, NetworkSnapshot } from "../../types/network";
+import type { ApRadioNode, ClientDevice, DeviceKind, NetworkSnapshot } from "../../types/network";
 import { formatClientRate } from "../../engine/formatters";
 
 export type TopologyGroupBy = "type" | "link";
@@ -8,6 +8,7 @@ export type SsidBucketKey = "wired" | "band-5g" | "band-24g" | "iot-5g" | "iot-2
 
 export const COLLAPSED_DEFAULT: Record<string, boolean> = {
   gateway: false,
+  "router-infra": true,
   "router-wired": true,
   wired: true,
   "band-5g": true,
@@ -21,14 +22,33 @@ export const COLLAPSED_DEFAULT: Record<string, boolean> = {
   "cat-iot": true,
 };
 
+export const DESKTOP_COLLAPSED_DEFAULT: Record<string, boolean> = {
+  gateway: false,
+  "router-infra": false,
+  "router-wired": false,
+  wired: false,
+  "band-5g": false,
+  "band-24g": false,
+  "iot-5g": false,
+  "iot-24g": false,
+  vpn: false,
+  wireless: false,
+  "cat-personal": false,
+  "cat-media": false,
+  "cat-iot": false,
+};
+
 /** Access points and their groups have keys of their own, so every saved boolean counts, not just the defaults. */
-export function restoreCollapsed(stored: string | null): Record<string, boolean> {
+export function restoreCollapsed(
+  stored: string | null,
+  defaults: Record<string, boolean> = COLLAPSED_DEFAULT,
+): Record<string, boolean> {
   try {
     const saved: unknown = JSON.parse(stored || "{}");
-    return { ...COLLAPSED_DEFAULT, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, v]) => typeof v === "boolean")) };
+    return { ...defaults, ...Object.fromEntries(Object.entries(saved ?? {}).filter(([, v]) => typeof v === "boolean")) };
   } catch (err) {
     void err;
-    return COLLAPSED_DEFAULT;
+    return defaults;
   }
 }
 
@@ -38,9 +58,16 @@ export interface TopoNode {
   y: number;
   title: string;
   subtitle?: string;
+  ip?: string;
+  linkTag?: string;
+  band?: string;
+  signalDbm?: number;
+  podId?: string;
+  cardW?: number;
+  cardH?: number;
   badge?: string;
   badgeColor?: string;
-  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi";
+  badgeIcon?: "personal" | "media" | "iot" | "wired" | "wifi" | "server";
   kind: "isp" | "gateway" | "ap" | "mesh" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
@@ -49,6 +76,25 @@ export interface TopoNode {
   clientId?: string;
   collapsibleKey?: string;
   collapsedCount?: number;
+}
+
+export interface TopoClusterPod {
+  id: string;
+  collapsibleKey: string;
+  title: string;
+  count: number;
+  color: string;
+  icon?: TopoNode["badgeIcon"];
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cols: number;
+  collapsed: boolean;
+  rxMbps?: number;
+  txMbps?: number;
+  online: boolean;
+  clientNodeIds: string[];
 }
 
 export interface TopoEdge {
@@ -200,6 +246,61 @@ export function measuredRates(rows: Pick<ClientDevice, "rxMbps" | "txMbps">[]) {
   return { rxMbps, txMbps };
 }
 
+const INFRA_ROLES = new Set([
+  "hypervisor",
+  "server",
+  "nas",
+  "backup",
+  "monitor",
+  "router",
+  "infra",
+  "vm",
+  "storage",
+  "container",
+]);
+
+export function resolveGatewayTitle(router: NetworkSnapshot["router"]): string {
+  const host = router.host?.trim();
+  if (host && host.toLowerCase() !== "localhost") return host;
+  if (router.virtualized) return tr("虚拟网关");
+  const model = router.model?.trim();
+  if (model) return model;
+  return tr("主路由");
+}
+
+export function isApNodeClient(c: ClientDevice, apNodes?: ApRadioNode[]): boolean {
+  if (c.kind === "router-ap" || c.kind === "mesh-ap") return true;
+  if (!apNodes || apNodes.length === 0) return false;
+  const macLow = (c.mac || "").toLowerCase();
+  return apNodes.some(
+    (ap) =>
+      (Boolean(ap.mac) && Boolean(macLow) && ap.mac.toLowerCase() === macLow) ||
+      (Boolean(ap.ip) && Boolean(c.ip) && ap.ip === c.ip),
+  );
+}
+
+export function isInfraServerClient(c: ClientDevice): boolean {
+  const role = (c.role || "").trim().toLowerCase();
+  if (role && INFRA_ROLES.has(role)) return true;
+  const text = `${c.alias || ""} ${c.name || ""} ${c.hostname || ""}`;
+  return /(?:pve|proxmox|esxi|hypervisor|docker|nas|fnos|synology|qnap|truenas|pbs|backup|monitor|server|虚拟化|宿主机|备份|监控|旁路由)/i.test(text);
+}
+
+export function podColumns(count: number): number {
+  if (count <= 1) return 1;
+  if (count <= 4) return 2;
+  return 3;
+}
+
+export function formatClientCompactLink(c: ClientDevice): string {
+  if (c.band === "wired" || c.uplinkNodeId === "router") return "ETH";
+  if (c.band === "5g") return c.signalDbm && c.signalDbm < 0 ? `5G ${c.signalDbm} dBm` : "5G";
+  if (c.band === "2.4g") return c.signalDbm && c.signalDbm < 0 ? `2.4G ${c.signalDbm} dBm` : "2.4G";
+  if (c.band === "iot") return c.signalDbm && c.signalDbm < 0 ? `IoT ${c.signalDbm} dBm` : "IoT";
+  if (c.band === "vpn") return "VPN";
+  return c.uplinkLabel || tr("无线");
+}
+
 export function filterTopologyClients(
   clients: ClientDevice[],
   opts: {
@@ -209,11 +310,12 @@ export function filterTopologyClients(
     uplinkFilter: string;
     bandFilter: "all" | "wired" | "5g" | "2.4g" | "iot";
     query: string;
+    apNodes?: ApRadioNode[];
   },
 ) {
   const q = opts.query.trim().toLowerCase();
   return clients
-    .filter((c) => (c.online ? opts.showOnline : opts.showOffline) && c.kind !== "router-ap" && c.kind !== "mesh-ap")
+    .filter((c) => (c.online ? opts.showOnline : opts.showOffline) && !isApNodeClient(c, opts.apNodes))
     .filter((c) => {
       if (opts.onlyActiveRate) {
         const rateSum =

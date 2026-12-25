@@ -2550,7 +2550,7 @@ fi
 	a.clients.aliases["02:00:00:00:00:60"] = "MyNAS"
 	a.clients.clientModels["02:00:00:00:00:60"] = "MiniPC"
 	a.clients.clientSparklines[store.CanonicalClientKey("02:00:00:00:00:60", "192.0.2.60")] = store.ClientSparkline{Rx: []float64{1.2}, Tx: []float64{0.4}}
-	list, ipNames, ipMacs, macV4 := buildClientsAndIPv4Maps(a, byMAC, best, apSnap, reach)
+	list, ipNames, ipMacs, macV4 := buildClientsAndIPv4Maps(a, byMAC, best, apSnap, nil, reach)
 	populateRouterLocalIPs(ipNames, "Lab Router")
 	applyIPv6NeighborsAndSwap(a, byMAC, ipNames, ipMacs, macV4, detectIPConflicts(byMAC, ipClaims))
 	if !a.clients.ipConflicts["192.0.2.60"] {

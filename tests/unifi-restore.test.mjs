@@ -721,7 +721,7 @@ test("UI12 tablet canvas fits the branch bounds while explicit zoom survives tel
   }
   assert.match(v5("TopologyV5"), /md:hidden.*拓扑图.*户型图/s);
   const src = read("src/components/UniFiFlowTopology.tsx");
-  assert.match(src,/right \+ 135.*!narrow && !anchor.current.*last === size \|\| userPositioned.current/s);
+  assert.match(src,/canvasW, canvasH.*!narrow && !anchor\.current.*last === size \|\| userPositioned\.current/s);
   assert.match(read("src/components/HomeFloorplan.tsx"), /弱信号设备.*shrink-0 whitespace-nowrap/s);
 });
 

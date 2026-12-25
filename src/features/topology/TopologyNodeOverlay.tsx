@@ -6,13 +6,23 @@ import {
   IconLaptop as Laptop,
   IconMinus as Minus,
   IconPlus as Plus,
+  IconServer as Server,
   IconTv as Tv,
   IconWifi as Wifi,
 } from "../../components/v5/KubaiIcons";
 import type { NetworkSnapshot } from "../../types/network";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { HardwareGlyph as UnifiedHardwareGlyph } from "../../components/HardwareGlyph";
-import { rateLabel, type TopoNode } from "./topologyGraph";
+import { rateLabel, type TopoClusterPod, type TopoNode } from "./topologyGraph";
+
+function BadgeIcon({ icon, badge }: { icon?: TopoNode["badgeIcon"]; badge?: string }) {
+  if (icon === "server") return <Server size={12} strokeWidth={2.2} />;
+  if (icon === "personal") return <Laptop size={12} strokeWidth={2.3} />;
+  if (icon === "media") return <Tv size={12} strokeWidth={2.3} />;
+  if (icon === "iot") return <Home size={12} strokeWidth={2.3} />;
+  if (icon === "wired" || (badge && badge.includes(tr("有线")))) return <Cable size={12} strokeWidth={2.3} />;
+  return <Wifi size={12} strokeWidth={2.4} />;
+}
 
 function TopologyNodeGlyph({
   kind,
@@ -33,13 +43,6 @@ function TopologyNodeGlyph({
 }) {
   if (kind === "ssid") {
     const col = badgeColor || "var(--u5-blue)";
-    const renderIcon = () => {
-      if (badgeIcon === "personal") return <Laptop size={12} strokeWidth={2.3} />;
-      if (badgeIcon === "media") return <Tv size={12} strokeWidth={2.3} />;
-      if (badgeIcon === "iot") return <Home size={12} strokeWidth={2.3} />;
-      if (badgeIcon === "wired" || (badge && badge.includes(tr("有线")))) return <Cable size={12} strokeWidth={2.3} />;
-      return <Wifi size={12} strokeWidth={2.4} />;
-    };
     return (
       <div
         className="flex h-10 w-[108px] md:w-[168px] items-center justify-between gap-1 md:gap-2 rounded-[var(--u5-r-panel)] border bg-[var(--u5-surface)] px-1.5 md:px-2.5 shadow-xs transition-colors"
@@ -50,7 +53,7 @@ function TopologyNodeGlyph({
             className="flex h-5 w-5 md:h-6 md:w-6 shrink-0 items-center justify-center rounded-full text-white"
             style={{ backgroundColor: col }}
           >
-            {renderIcon()}
+            <BadgeIcon icon={badgeIcon} badge={badge} />
           </span>
           <span className="truncate whitespace-nowrap text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-ink)]">{badge}</span>
         </div>
@@ -66,8 +69,282 @@ function TopologyNodeGlyph({
   return <UnifiedHardwareGlyph kind={kind} ports={ports} size="md" />;
 }
 
+function CollapseToggleButton({
+  left,
+  top,
+  zoom,
+  isCollapsed,
+  title,
+  count,
+  onClick,
+}: {
+  left: number;
+  top: number;
+  zoom: number;
+  isCollapsed: boolean;
+  title: string;
+  count?: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={isCollapsed ? tr("展开 {0} ({1} 台)", title, count ?? 0) : tr("折叠 {0}", title)}
+      style={{
+        left,
+        top,
+        transform: `translate(-50%, -50%) scale(${Math.min(1.18, 1 / zoom)})`,
+      }}
+      className="absolute z-10 grid size-9 place-items-center rounded-full text-white hover:brightness-105"
+    >
+      <span className="grid size-[18px] place-items-center rounded-full bg-[var(--u5-blue)] text-white shadow-[0_2px_8px_color-mix(in_srgb,var(--u5-blue)_42%,transparent)]">
+        {isCollapsed ? <Plus size={11} strokeWidth={2.6} /> : <Minus size={11} strokeWidth={2.6} />}
+      </span>
+    </button>
+  );
+}
+
+function TopologyPodLayer({
+  pods,
+  spot,
+  onToggleCollapse,
+}: {
+  pods: TopoClusterPod[];
+  spot: { nodes: Set<string>; edges: Set<string>; chain: string[] } | null;
+  onToggleCollapse: (key: string) => void;
+}) {
+  return (
+    <>
+      {pods.map((pod) => {
+        const isIdle = (pod.rxMbps ?? 0) + (pod.txMbps ?? 0) <= 0.00005;
+        const dimmed = spot && !spot.nodes.has(pod.id);
+        return (
+          <div
+            key={pod.id}
+            style={{ left: pod.x, top: pod.y, width: pod.w, height: pod.h }}
+            data-spot={spot ? (spot.nodes.has(pod.id) ? "on" : "off") : undefined}
+            className={`observe-spot-node absolute rounded-[var(--u5-r-panel)] border bg-[color-mix(in_srgb,var(--u5-subtle)_62%,var(--u5-surface))] transition-opacity ${
+              dimmed ? "border-[var(--u5-hairline)]" : "border-[var(--u5-border)]"
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => onToggleCollapse(pod.collapsibleKey)}
+              title={pod.collapsed ? tr("展开 {0} ({1} 台)", pod.title, pod.count) : tr("折叠 {0}", pod.title)}
+              className={`flex w-full items-center justify-between gap-2 px-3 text-left transition-colors hover:bg-[var(--u5-hover)] ${
+                pod.collapsed ? "h-full rounded-[var(--u5-r-panel)]" : "h-[36px] rounded-t-[var(--u5-r-panel)]"
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                  style={{ backgroundColor: pod.color }}
+                >
+                  <BadgeIcon icon={pod.icon} badge={pod.title} />
+                </span>
+                <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
+                  {pod.title}
+                </span>
+                <span className="u5-mono shrink-0 rounded-full bg-[var(--u5-surface)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-ink-2)]">
+                  {pod.count}
+                </span>
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {!pod.collapsed && (
+                  <span className="u5-mono flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">
+                    <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
+                      ↑{rateLabel(pod.txMbps, true)}
+                    </span>
+                    <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-down)]"}>
+                      ↓{rateLabel(pod.rxMbps, true)}
+                    </span>
+                  </span>
+                )}
+                <span className="grid size-[18px] shrink-0 place-items-center rounded-full bg-[var(--u5-surface)] text-[var(--u5-blue)] border border-[var(--u5-border)]">
+                  {pod.collapsed ? <Plus size={10} strokeWidth={2.5} /> : <Minus size={10} strokeWidth={2.5} />}
+                </span>
+              </span>
+            </button>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function TopologyBackboneCard({
+  node,
+  ports,
+  isCollapsed,
+  forceExpandSsids,
+  orientation,
+  zoom,
+  spotlightId,
+  spot,
+  onToggleCollapse,
+  onSpotlight,
+  onSelectClient,
+}: {
+  node: TopoNode;
+  ports: NetworkSnapshot["ports"];
+  isCollapsed: boolean;
+  forceExpandSsids: boolean;
+  orientation: "horizontal" | "vertical";
+  zoom: number;
+  spotlightId?: string | null;
+  spot: { nodes: Set<string>; edges: Set<string>; chain: string[] } | null;
+  onToggleCollapse: (key: string) => void;
+  onSpotlight?: (clientId: string | null) => void;
+  onSelectClient: (clientId: string) => void;
+}) {
+  const cardW = node.cardW ?? 176;
+  const cardH = node.cardH ?? 92;
+  const isIdle = (node.rxMbps ?? 0) + (node.txMbps ?? 0) <= 0.00005;
+  const clickable = Boolean(node.clientId);
+  const dotClass = node.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]";
+
+  const jLeft = orientation === "horizontal" ? node.x + cardW / 2 : node.x;
+  const jTop = orientation === "horizontal" ? node.y : node.y + cardH / 2;
+
+  return (
+    <React.Fragment>
+      <div
+        style={{ left: node.x, top: node.y, width: cardW, height: cardH }}
+        data-spot={spot ? (spot.nodes.has(node.id) ? "on" : "off") : undefined}
+        className="observe-spot-node absolute -translate-x-1/2 -translate-y-1/2"
+      >
+        <button
+          type="button"
+          disabled={!clickable}
+          onClick={() => {
+            if (node.clientId && onSpotlight) {
+              onSpotlight(spotlightId === node.clientId ? null : node.clientId);
+            } else if (node.clientId) {
+              onSelectClient(node.clientId);
+            }
+          }}
+          className={`flex h-full w-full flex-col items-center justify-center rounded-[var(--u5-r-panel)] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-2 text-center shadow-xs transition-colors ${
+            clickable ? "cursor-pointer hover:border-[var(--u5-blue)]" : "cursor-default"
+          }`}
+        >
+          <div className="mb-1 flex items-center justify-center">
+            {node.kind === "isp" && node.carrierId !== "telecom" ? (
+              <IspCarrierLogo carrierId={node.carrierId} size={30} />
+            ) : (
+              <UnifiedHardwareGlyph kind={node.kind === "ssid" ? "ap" : node.kind} ports={node.kind === "gateway" ? ports : undefined} size="sm" />
+            )}
+          </div>
+          <div className="flex max-w-full items-center justify-center gap-1.5">
+            <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
+              {node.title}
+            </span>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+          </div>
+          {node.subtitle && (
+            <span className="u5-mono mt-0.5 max-w-full truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+              {node.subtitle}
+            </span>
+          )}
+          <div className="u5-mono mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">
+            <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
+              ↑{rateLabel(node.txMbps, true)}
+            </span>
+            <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-down)]"}>
+              ↓{rateLabel(node.rxMbps, true)}
+            </span>
+          </div>
+        </button>
+      </div>
+      {!forceExpandSsids && node.collapsibleKey && (
+        <CollapseToggleButton
+          left={jLeft}
+          top={jTop}
+          zoom={zoom}
+          isCollapsed={isCollapsed}
+          title={node.title}
+          count={node.collapsedCount}
+          onClick={() => onToggleCollapse(node.collapsibleKey!)}
+        />
+      )}
+    </React.Fragment>
+  );
+}
+
+function TopologyClientCard({
+  node,
+  spotlightId,
+  spot,
+  onSpotlight,
+  onSelectClient,
+}: {
+  node: TopoNode;
+  spotlightId?: string | null;
+  spot: { nodes: Set<string>; edges: Set<string>; chain: string[] } | null;
+  onSpotlight?: (clientId: string | null) => void;
+  onSelectClient: (clientId: string) => void;
+}) {
+  const cardW = node.cardW ?? 220;
+  const cardH = node.cardH ?? 62;
+  const isIdle = (node.rxMbps ?? 0) + (node.txMbps ?? 0) <= 0.00005;
+  const selected = Boolean(node.clientId && spotlightId === node.clientId);
+  const dotClass = node.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]";
+
+  return (
+    <div
+      style={{ left: node.x, top: node.y, width: cardW, height: cardH }}
+      data-spot={spot ? (spot.nodes.has(node.id) ? "on" : "off") : undefined}
+      className="observe-spot-node absolute -translate-x-1/2 -translate-y-1/2"
+    >
+      <button
+        type="button"
+        onClick={() => {
+          if (node.clientId && onSpotlight) {
+            onSpotlight(spotlightId === node.clientId ? null : node.clientId);
+          } else if (node.clientId) {
+            onSelectClient(node.clientId);
+          }
+        }}
+        aria-pressed={node.clientId && onSpotlight ? selected : undefined}
+        className={`flex h-full w-full items-center gap-2 rounded-[var(--u5-r-sm)] border px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+          selected
+            ? "border-[var(--u5-blue)] bg-[var(--u5-selected)]"
+            : "border-[var(--u5-hairline)] bg-[var(--u5-surface)] hover:border-[var(--u5-blue)]"
+        }`}
+      >
+        <div className="shrink-0">
+          <UnifiedHardwareGlyph kind={node.kind === "ssid" ? "iot" : node.kind} size="sm" />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 leading-tight">
+          <div className="flex min-w-0 items-center gap-1">
+            <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
+              {node.title}
+            </span>
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+          </div>
+          <div className="u5-mono flex min-w-0 items-center gap-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+            {node.ip && <span className="truncate">{node.ip}</span>}
+            {node.linkTag && (
+              <span className="shrink-0 text-[var(--u5-ink-2)]">{node.linkTag}</span>
+            )}
+          </div>
+          <div className="u5-mono flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">
+            <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
+              ↑{rateLabel(node.txMbps, true)}
+            </span>
+            <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-down)]"}>
+              ↓{rateLabel(node.rxMbps, true)}
+            </span>
+          </div>
+        </div>
+      </button>
+    </div>
+  );
+}
+
 export function TopologyNodeOverlay({
   nodes,
+  pods = [],
   ports,
   collapsed,
   forceExpandSsids,
@@ -81,6 +358,7 @@ export function TopologyNodeOverlay({
   onSelectClient,
 }: {
   nodes: TopoNode[];
+  pods?: TopoClusterPod[];
   ports: NetworkSnapshot["ports"];
   collapsed: Record<string, boolean>;
   forceExpandSsids: boolean;
@@ -93,6 +371,45 @@ export function TopologyNodeOverlay({
   onSpotlight?: (clientId: string | null) => void;
   onSelectClient: (clientId: string) => void;
 }) {
+  if (!narrow && pods.length >= 0 && nodes.some((n) => n.cardW)) {
+    return (
+      <>
+        <TopologyPodLayer pods={pods} spot={spot} onToggleCollapse={onToggleCollapse} />
+        {nodes.map((node) => {
+          if (node.kind === "ssid") return null;
+          if (node.kind === "isp" || node.kind === "gateway" || node.kind === "ap" || node.kind === "mesh") {
+            return (
+              <TopologyBackboneCard
+                key={node.id}
+                node={node}
+                ports={ports}
+                isCollapsed={node.collapsibleKey ? Boolean(collapsed[node.collapsibleKey]) : false}
+                forceExpandSsids={forceExpandSsids}
+                orientation={orientation}
+                zoom={zoom}
+                spotlightId={spotlightId}
+                spot={spot}
+                onToggleCollapse={onToggleCollapse}
+                onSpotlight={onSpotlight}
+                onSelectClient={onSelectClient}
+              />
+            );
+          }
+          return (
+            <TopologyClientCard
+              key={node.id}
+              node={node}
+              spotlightId={spotlightId}
+              spot={spot}
+              onSpotlight={onSpotlight}
+              onSelectClient={onSelectClient}
+            />
+          );
+        })}
+      </>
+    );
+  }
+
   return (
     <>
       {nodes.map((node) => {
@@ -166,25 +483,15 @@ export function TopologyNodeOverlay({
             </div>
 
             {!forceExpandSsids && node.collapsibleKey && (
-              <button
-                type="button"
+              <CollapseToggleButton
+                left={jLeft}
+                top={jTop}
+                zoom={zoom}
+                isCollapsed={isCollapsed}
+                title={node.title}
+                count={node.collapsedCount}
                 onClick={() => onToggleCollapse(node.collapsibleKey!)}
-                title={
-                  isCollapsed
-                    ? tr("展开 {0} ({1} 台)", node.title, node.collapsedCount ?? 0)
-                    : tr("折叠 {0}", node.title)
-                }
-                style={{
-                  left: jLeft,
-                  top: jTop,
-                  transform: `translate(-50%, -50%) scale(${Math.min(1.18, 1 / zoom)})`,
-                }}
-                className="absolute z-10 grid size-9 place-items-center rounded-full text-white hover:brightness-105"
-              >
-                <span className="grid size-[18px] place-items-center rounded-full bg-[var(--u5-blue)] text-white shadow-[0_2px_8px_color-mix(in_srgb,var(--u5-blue)_42%,transparent)]">
-                  {isCollapsed ? <Plus size={11} strokeWidth={2.6} /> : <Minus size={11} strokeWidth={2.6} />}
-                </span>
-              </button>
+              />
             )}
           </React.Fragment>
         );

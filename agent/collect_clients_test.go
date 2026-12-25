@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"homelab-agent/internal/config"
+	"homelab-agent/internal/wireless"
 )
 
 func TestLeaselessClientsStayWhileAssociated(t *testing.T) {
@@ -86,5 +87,53 @@ func TestSingleArmLANDiscoveryAndHostnamePriority(t *testing.T) {
 	applyMultiSourceHostnames(a, byMAC, nil, nil)
 	if byMAC["02:00:00:00:00:81"].Hostname != "Core Server" {
 		t.Fatalf("expected knownHost name Core Server, got %q", byMAC["02:00:00:00:00:81"].Hostname)
+	}
+}
+
+func TestRouterClientHintPriorityAndOnlineStationMerge(t *testing.T) {
+	site := &config.SiteConfig{
+		GatewayIP: "192.0.2.102",
+		LANSubnet: "192.0.2.0/24",
+		KnownHosts: []config.KnownHost{
+			{MAC: "02:00:00:00:00:41", IP: "192.0.2.41", Name: "Known Host Name", Role: "server"},
+		},
+	}
+	site.Normalize()
+
+	byMAC := map[string]*ClientTelemetry{
+		"02:00:00:00:00:41": {MAC: "02:00:00:00:00:41", IP: "192.0.2.41", Hostname: "dhcp-low", Online: true, Band: "wired", UplinkNode: "router"},
+		"02:00:00:00:00:42": {MAC: "02:00:00:00:00:42", IP: "192.0.2.42", Hostname: "dhcp-low", Online: true, Band: "wired", UplinkNode: "router"},
+	}
+	apSnap := map[string]apClientInfo{
+		"02:00:00:00:00:43": {
+			IP:         "192.0.2.43",
+			Band:       "5g",
+			SSID:       "Example-Home-5G",
+			UplinkNode: "ap-main",
+			Hostname:   "Wireless Phone",
+			Model:      "Apple iPhone",
+			Online:     true,
+			SignalDbm:  -48,
+		},
+	}
+	hints := map[string]wireless.RouterClientHint{
+		"02:00:00:00:00:41": {MAC: "02:00:00:00:00:41", Hostname: "Router Nickname"},
+		"02:00:00:00:00:42": {MAC: "02:00:00:00:00:42", Hostname: "Router Nickname", FixedIP: true},
+	}
+	ipClaims := make(map[string]map[string]struct{})
+	mergeOnlineAPStations(byMAC, nil, apSnap, map[string]int{}, site, ipClaims)
+	if st := byMAC["02:00:00:00:00:43"]; st == nil || !st.Online || st.Band != "5g" {
+		t.Fatalf("expected online wireless AP station merged: %+v", st)
+	}
+	a := &Agent{life: agentLifecycle{site: site}}
+	applyMultiSourceHostnamesWithHints(a, byMAC, nil, apSnap, hints)
+	if byMAC["02:00:00:00:00:41"].Hostname != "Known Host Name" || byMAC["02:00:00:00:00:41"].Role != "server" {
+		t.Fatalf("knownHost must outrank router hint and propagate role: %+v", byMAC["02:00:00:00:00:41"])
+	}
+	if byMAC["02:00:00:00:00:42"].Hostname != "Router Nickname" || !byMAC["02:00:00:00:00:42"].FixedIP {
+		t.Fatalf("router hint must outrank DHCP name and set FixedIP: %+v", byMAC["02:00:00:00:00:42"])
+	}
+	if byMAC["02:00:00:00:00:43"].Hostname != "Wireless Phone" {
+		t.Fatalf("expected wireless station hostname Wireless Phone, got %q", byMAC["02:00:00:00:00:43"].Hostname)
 	}
 }

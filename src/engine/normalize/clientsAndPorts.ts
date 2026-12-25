@@ -96,7 +96,7 @@ export function inferDeviceProfile(
   if (/干衣机|烘干机|\bdryer\b/.test(s)) return appliance("dryer", /midea|美的/.test(s) ? tr("美的干衣机") : tr("干衣机"));
   if (/洗衣机|\bwasher\b/.test(s)) return appliance("washer", /midea|美的/.test(s) ? tr("美的滚筒洗衣机") : tr("洗衣机"));
   if (/冰箱|refrigerator|fridge/.test(s)) return appliance("refrigerator", /toshiba|东芝/.test(s) ? tr("东芝冰箱") : tr("冰箱"));
-  if (/空调|air[._-]?conditioner/.test(s)) return appliance("ac", /midea|美的/.test(s) ? tr("美的智能空调") : tr("空调"));
+  if (/空调|air[._-]?conditioner|air-conditioning|daikin|dta117/.test(s)) return appliance("ac", /midea|美的/.test(s) ? tr("美的智能空调") : /daikin|dta117/.test(s) ? tr("大金空调") : tr("空调"));
   if (/风扇灯|吊扇|[._-]cfan/.test(s)) return appliance("ceiling-fan", tr("米家智能吊扇灯"));
   if (/落地扇|风扇|\bfan\b|[._-]fan[._-]/.test(s)) return appliance("pedestal-fan", tr("智能风扇"));
   if (/净化器|airp(?:uri|[._-])|air[ -]purifier/.test(s)) return appliance("air-purifier", tr("空气净化器"));
@@ -143,7 +143,8 @@ export function inferDeviceProfile(
   if (/xgimi|极米|投影/.test(s) || macUp.startsWith("38:54:39")) {
     return { kind: "projector", zone: "internal", model: tr("极米智能投影仪"), smartName: tr("极米投影仪") };
   }
-  if (/camera|chuangmi|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
+  if (/plug|插座|orvibo/.test(s)) return { kind: "smart-plug", zone: "iot", model: /orvibo/.test(s) ? tr("智能计量插座") : tr("米家智能计量插座") };
+  if (/camera|batcam|ipcam|chuangmi|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
     return {
       kind: "camera",
       zone: "iot",
@@ -157,14 +158,13 @@ export function inferDeviceProfile(
   if (/miaisoundbox|小爱|音箱|speaker/.test(s)) {
     return { kind: "speaker", zone: "iot", model: /oh2p|pro/.test(s) ? tr("小米小爱音箱 Pro") : tr("小米小爱音箱") };
   }
-  if (/yeelink|吸顶灯|ceil/.test(s)) return { kind: "ceiling-light", zone: "iot", model: tr("Yeelight 易来吸顶灯"), smartName: tr("易来吸顶灯") };
+  if (/yeelink|bhf_light|吸顶灯|ceil/.test(s)) return { kind: "ceiling-light", zone: "iot", model: /bhf_light/.test(s) ? tr("智能浴霸灯") : tr("Yeelight 易来吸顶灯"), smartName: /bhf_light/.test(s) ? tr("智能浴霸灯") : tr("易来吸顶灯") };
   if (/roborock|vacuum|扫地/.test(s)) return { kind: "vacuum", zone: "iot", model: tr("石头扫地机器人"), smartName: tr("石头扫地机器人") };
   if (/curtain|窗帘/.test(s)) return { kind: "curtain", zone: "iot", model: /lumi|aqara/.test(s) ? tr("Aqara 绿米智能窗帘") : tr("米家智能窗帘") };
   if (/kettle|水壶/.test(s)) return { kind: "kettle", zone: "iot", model: s.includes("yunmi") ? tr("云米智能电水壶") : tr("米家恒温电水壶") };
   if (/waterpuri|净水器/.test(s)) return { kind: "water-purifier", zone: "iot", model: tr("云米智能净水器") };
   if (/hood|油烟机/.test(s)) return { kind: "range-hood", zone: "iot", model: tr("米家智能油烟机") };
-  if (/plug|插座/.test(s)) return { kind: "smart-plug", zone: "iot", model: tr("米家智能计量插座") };
-  if (/midea|toshiba|美的|东芝/.test(s) || oui.vendorId === "midea" || oui.vendorId === "toshiba") {
+  if (/midea|toshiba|haier|美的|东芝|海尔/.test(s) || oui.vendorId === "midea" || oui.vendorId === "toshiba") {
     return { kind: "appliance", zone: "iot", model: oui.vendorName };
   }
   for (const [re, kind, model] of IOT_SENSOR_RULES) {
@@ -296,6 +296,7 @@ export function normalizeClients(
       alias,
       hostname: hostname || ip,
       model: model || inferred.model,
+      role: cleanStr(c.role) || undefined,
       mac,
       ip,
       fixedIp: Boolean(c.fixedIp),

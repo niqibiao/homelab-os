@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"homelab-agent/internal/config"
 	"homelab-agent/internal/sysx"
+	"homelab-agent/internal/wireless"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -32,14 +33,27 @@ func apSSHStateDir() string {
 	return dir
 }
 
+func apSSHBinary() string {
+	const opensshBin = "/usr/libexec/ssh-openssh"
+	if info, err := os.Stat(opensshBin); err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
+		return opensshBin
+	}
+	return "/usr/bin/ssh"
+}
+
 func apSSHArgs(script string, connectTimeoutSec int) []string {
 	if connectTimeoutSec <= 0 {
 		connectTimeoutSec = 2
 	}
 	sshDir := apSSHStateDir()
 	knownHosts := filepath.Join(sshDir, "known_hosts")
+	strictMode := "accept-new"
+	if info, err := os.Stat(knownHosts); err == nil && info.Size() > 0 {
+		strictMode = "yes"
+	}
 	controlPath := filepath.Join(sshDir, "ctrl-%C")
 	target := activeSite().PrimaryAPSSHTarget()
+	port := activeSite().PrimaryAPSSHPort()
 	return []string{
 		"-o", "ControlMaster=auto",
 		"-o", "ControlPersist=300",
@@ -47,13 +61,14 @@ func apSSHArgs(script string, connectTimeoutSec int) []string {
 		"-o", "ServerAliveInterval=15",
 		"-o", "ServerAliveCountMax=2",
 		"-o", "BatchMode=yes",
-		"-o", "StrictHostKeyChecking=accept-new",
+		"-o", "StrictHostKeyChecking=" + strictMode,
 		"-o", "UserKnownHostsFile=" + knownHosts,
 		"-o", "ConnectTimeout=" + strconv.Itoa(connectTimeoutSec),
 		"-o", "HostKeyAlgorithms=+ssh-rsa",
 		"-o", "PubkeyAcceptedAlgorithms=+ssh-rsa",
-		"-o", "KexAlgorithms=curve25519-sha256@libssh.org",
+		"-o", "KexAlgorithms=curve25519-sha256,curve25519-sha256@libssh.org",
 		"-o", "Ciphers=chacha20-poly1305@openssh.com,aes128-ctr",
+		"-p", strconv.Itoa(port),
 		"-i", apSSHKeyPath(),
 		"--",
 		target,
@@ -226,7 +241,7 @@ for i in wl0 wl1 wl16 wl17 wl5; do
 echo "===IF:$i==="
 iwinfo $i assoclist 2>/dev/null
 done`
-	out, err := sysx.Command(ctx, "/usr/bin/ssh", primaryAPArgs(script)...).Output()
+	out, err := sysx.Command(ctx, apSSHBinary(), primaryAPArgs(script)...).Output()
 	if err != nil || len(out) == 0 {
 		return make(map[string]apClientInfo), false
 	}
@@ -283,7 +298,7 @@ func fetchXiaomiAPSingleIfaceSample(parent context.Context, ifname, targetMAC st
 	ctx, cancel := context.WithTimeout(parent, 3500*time.Millisecond)
 	defer cancel()
 	script := "iwinfo " + ifname + " info 2>/dev/null\necho ===ASSOC===\niwinfo " + ifname + " assoclist 2>/dev/null"
-	out, err := sysx.Command(ctx, "/usr/bin/ssh", primaryAPArgs(script)...).Output()
+	out, err := sysx.Command(ctx, apSSHBinary(), primaryAPArgs(script)...).Output()
 	if err != nil || len(out) == 0 {
 		return apStationSample{}, false
 	}
@@ -497,7 +512,7 @@ echo "===SCAN:24==="
 iw dev wl1 scan dump 2>/dev/null | awk '/^BSS / {b=$2; f=0; s=-100} /freq:/ {f=$2} /signal:/ {s=$2; print b, f, s}'
 echo "===SCAN:5==="
 iw dev wl0 scan dump 2>/dev/null | awk '/^BSS / {b=$2; f=0; s=-100} /freq:/ {f=$2} /signal:/ {s=$2; print b, f, s}'`
-	out, err := sysx.Command(ctx, "/usr/bin/ssh", apSSHArgs(script, 3)...).Output()
+	out, err := sysx.Command(ctx, apSSHBinary(), apSSHArgs(script, 3)...).Output()
 	if err != nil || len(out) == 0 {
 		return nil, false
 	}
@@ -508,6 +523,93 @@ iw dev wl0 scan dump 2>/dev/null | awk '/^BSS / {b=$2; f=0; s=-100} /freq:/ {f=$
 		return nil, false
 	}
 	return result, true
+}
+
+func fetchAsuswrtAPBatch(parent context.Context) (map[string]apClientInfo, map[string]wireless.RouterClientHint, []RadioTelemetry, bool) {
+	site := activeSite()
+	if site.PrimaryAPSSHTarget() == "" {
+		return make(map[string]apClientInfo), make(map[string]wireless.RouterClientHint), nil, false
+	}
+	if _, err := os.Stat(apSSHKeyPath()); err != nil {
+		return make(map[string]apClientInfo), make(map[string]wireless.RouterClientHint), nil, false
+	}
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	out, err := sysx.Command(ctx, apSSHBinary(), apSSHArgs(wireless.AsuswrtBatchScript, 3)...).Output()
+	if err != nil || len(out) == 0 {
+		return make(map[string]apClientInfo), make(map[string]wireless.RouterClientHint), nil, false
+	}
+	snap, ok := wireless.ParseAsuswrtBatch(site, string(out))
+	if !ok {
+		return make(map[string]apClientInfo), make(map[string]wireless.RouterClientHint), nil, false
+	}
+	clients := make(map[string]apClientInfo, len(snap.Stations))
+	for mac, st := range snap.Stations {
+		clients[mac] = apClientInfo{
+			IP:            st.IP,
+			Ifname:        st.Ifname,
+			UplinkNode:    st.UplinkNode,
+			Band:          st.Band,
+			SSID:          st.SSID,
+			Hostname:      st.Hostname,
+			Model:         st.Model,
+			FixedIP:       st.FixedIP,
+			Online:        st.Online,
+			UptimeSec:     st.UptimeSec,
+			SignalDbm:     st.SignalDbm,
+			SNR:           st.SNR,
+			LinkSpeedMbps: st.LinkSpeedMbps,
+			TotalRxGB:     st.TotalRxGB,
+			TotalTxGB:     st.TotalTxGB,
+		}
+	}
+	return clients, snap.Hints, snap.Radios, true
+}
+
+func fetchAsuswrtAPRadios(parent context.Context) ([]RadioTelemetry, bool) {
+	site := activeSite()
+	if site.PrimaryAPSSHTarget() == "" {
+		return nil, false
+	}
+	if _, err := os.Stat(apSSHKeyPath()); err != nil {
+		return nil, false
+	}
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
+	defer cancel()
+	out, err := sysx.Command(ctx, apSSHBinary(), apSSHArgs(wireless.AsuswrtRadiosScript, 3)...).Output()
+	if err != nil || len(out) == 0 {
+		return nil, false
+	}
+	return wireless.ParseAsuswrtRadios(site, string(out))
+}
+
+func fetchAPClients(parent context.Context) (map[string]apClientInfo, map[string]wireless.RouterClientHint, []RadioTelemetry, bool) {
+	switch activeSite().PrimaryAPFirmware() {
+	case "asuswrt":
+		return fetchAsuswrtAPBatch(parent)
+	case "openwrt":
+		c, ok := fetchXiaomiAPTrafficd(parent)
+		return c, nil, nil, ok
+	default:
+		if c, ok := fetchXiaomiAPTrafficd(parent); ok {
+			return c, nil, nil, true
+		}
+		return fetchAsuswrtAPBatch(parent)
+	}
+}
+
+func fetchAPRadios(parent context.Context) ([]RadioTelemetry, bool) {
+	switch activeSite().PrimaryAPFirmware() {
+	case "asuswrt":
+		return fetchAsuswrtAPRadios(parent)
+	case "openwrt":
+		return fetchXiaomiAPRadios(parent)
+	default:
+		if r, ok := fetchXiaomiAPRadios(parent); ok {
+			return r, true
+		}
+		return fetchAsuswrtAPRadios(parent)
+	}
 }
 
 func (a *Agent) refreshRadios(force bool) ([]RadioTelemetry, string) {
@@ -522,7 +624,7 @@ func (a *Agent) refreshRadios(force bool) ([]RadioTelemetry, string) {
 	}
 	a.wireless.mu.Unlock()
 
-	radios, ok := fetchXiaomiAPRadios(a.life.ctx)
+	radios, ok := fetchAPRadios(a.life.ctx)
 	a.wireless.mu.Lock()
 	a.wireless.radiosChecked = time.Now()
 	var apSnap map[string]apClientInfo

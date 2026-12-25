@@ -1,12 +1,13 @@
 import { tr } from "../../i18n/index.ts";
 import { useMemo, useState } from "react";
 import { IconSearch as Search } from "./KubaiIcons";
-import type { ClientDevice, NetworkSnapshot } from "../../types/network";
+import type { NetworkSnapshot } from "../../types/network";
 import { createLiveBaseSnapshot } from "../../engine/liveAdapter";
 import { useCompactLayout } from "../../hooks/useCompactLayout";
 import { shallowEqual, useTelemetrySlice, type TelemetryState } from "../../store/telemetryStore";
 import { HomeFloorplan } from "../HomeFloorplan";
 import { UniFiFlowTopology, type TopologyGroupBy } from "../UniFiFlowTopology";
+import { isApNodeClient } from "../../features/topology/topologyGraph";
 import { CapsuleSeg, UniFiCheckbox } from "./UniFiPrimitives";
 
 export type TopologySubTab = "flow" | "floorplan";
@@ -32,10 +33,6 @@ interface TopologyV5Props {
 
 type ScopeFilter = "all" | "wired" | "5g" | "2.4g" | "iot" | `ap:${string}`;
 
-function isApInfra(c: ClientDevice): boolean {
-  return c.kind === "router-ap" || c.kind === "mesh-ap";
-}
-
 /**
  * Unified Topology Module:
  * - Restores the full battle-tested 3.0/4.0 UniFiFlowTopology engine on BOTH Desktop & Mobile:
@@ -57,7 +54,10 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
   const [showOffline, setShowOffline] = useState(false);
   const [onlyActiveRate, setOnlyActiveRate] = useState(false);
 
-  const nonInfraClients = useMemo(() => snap.clients.filter((c) => !isApInfra(c)), [snap.clients]);
+  const nonInfraClients = useMemo(
+    () => snap.clients.filter((c) => !isApNodeClient(c, snap.apNodes)),
+    [snap.clients, snap.apNodes],
+  );
 
   const counts = useMemo(() => {
     const visible = nonInfraClients.filter((c) => (c.online ? showOnline : showOffline));
@@ -99,7 +99,7 @@ export function TopologyV5({ snap: snapProp, subTab, onSubTabChange, onSelectCli
     if (!selectedApId) return snap;
     return {
       ...snap,
-      clients: snap.clients.filter((c) => isApInfra(c) || c.uplinkNodeId === selectedApId),
+      clients: snap.clients.filter((c) => isApNodeClient(c, snap.apNodes) || c.uplinkNodeId === selectedApId),
     };
   }, [snap, selectedApId]);
 
