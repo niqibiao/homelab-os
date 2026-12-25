@@ -275,5 +275,36 @@
     "nodeProviders": {
       "Exit A": "Example Hosting"
     }
-  }
+  },
+  "lanDiscovery": {
+    "enabled": false,
+    "intervalSec": 180
+  },
+  "knownHosts": [
+    {
+      "mac": "02:00:00:00:02:01",
+      "ip": "192.0.2.10",
+      "name": "Example Host A",
+      "role": "server"
+    }
+  ],
+  "publicIp": {
+    "commandPath": "",
+    "cacheMinutes": 15,
+    "timeoutSec": 12
+  },
+  "tailscaleRouters": [
+    {
+      "name": "subnet-router-a",
+      "ip": "192.0.2.20",
+      "tailscaleIp": "100.64.0.10",
+      "role": "primary"
+    },
+    {
+      "name": "subnet-router-b",
+      "ip": "192.0.2.21",
+      "tailscaleIp": "100.64.0.11",
+      "role": "standby"
+    }
+  ]
 }

@@ -9,6 +9,7 @@ import type {
   LiveFlow,
   NetworkSnapshot,
   StorageDrive,
+  TailscaleRouterStatus,
 } from "../../types/network.ts";
 
 export const ACTIVE_APPS_MAX = 8;
@@ -174,8 +175,13 @@ export interface LiveTelemetryPayload {
     host: string;
     osVersion: string;
     kernelVersion?: string;
+    virtualized?: boolean;
+    hypervisor?: string;
+    platformModel?: string;
+    cpuModel?: string;
+    cpuCount?: number;
     cpuPct?: number;
-    cpuCores?: [number, number, number, number];
+    cpuCores?: Array<number | null>;
     memUsedGb?: number;
     memTotalGb?: number;
     uptimeSec?: number;
@@ -186,6 +192,8 @@ export interface LiveTelemetryPayload {
     hardwareIo?: HardwareIOTelemetry;
     load1?: number;
     wanIp?: string;
+    wanPublicIp?: string;
+    wanSingleArm?: boolean;
     wanProto?: string;
     wanAddress?: NetworkSnapshot["router"]["wanAddress"];
     wanIsp?: string;
@@ -201,6 +209,9 @@ export interface LiveTelemetryPayload {
     status: "up-2.5g" | "up-1g" | "down";
     speedMbps: number;
     duplex: string;
+    driver?: string;
+    virtual?: boolean;
+    singleArm?: boolean;
     rxMbps: number;
     txMbps: number;
     crcErrors: number;
@@ -330,6 +341,7 @@ export interface LiveTelemetryPayload {
   tailscale?: {
     online: boolean;
     ip?: string;
+    mode?: "local" | "external";
     subnet?: string;
     version?: string;
     peersOnline?: number;
@@ -337,6 +349,7 @@ export interface LiveTelemetryPayload {
     relayPeers?: number;
     rxMbps?: number;
     txMbps?: number;
+    routers?: TailscaleRouterStatus[];
   };
   services?: Array<{
     id: string;
@@ -380,9 +393,20 @@ export function defaultPortMeta(
   id: string,
   peerName?: string,
   wanOnline?: boolean,
-  isWan = false
+  isWan = false,
+  singleArm = false
 ): Pick<EthernetPort, "role" | "label" | "connectedTo" | "zone" | "vlanLabel" | "cableNote"> {
   if (isWan) {
+    if (singleArm) {
+      return {
+        role: "WAN1",
+        label: `${id.toUpperCase()} / WAN+LAN`,
+        connectedTo: wanOnline ? tr("单臂复用") : undefined,
+        zone: "external",
+        vlanLabel: "br-lan",
+        cableNote: undefined,
+      };
+    }
     return {
       role: "WAN1",
       label: `${id.toUpperCase()} / WAN`,

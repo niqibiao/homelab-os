@@ -12,6 +12,8 @@
 | 虚拟网卡状态识别 | 针对 virtio 等 `operstate` 为 `unknown` 但 `carrier` 为 `1` 的虚拟网卡，按链路 `up` 统计。 | `agent/collect_ports.go` |
 | 私网 WAN IP 外查与历史抑制 | 当识别到的 `wanIp` 属于私网、回环、链路本地、多播、未指定、CGNAT（`100.64.0.0/10`）或基准网段（`198.18.0.0/15`）时，禁止发往 `ipwho.is` / `rdap.apnic.net` 查询公网 ASN，亦不写入 `wan-addresses` 变更历史。 | `agent/internal/gateway/wan_status.go`、`agent/internal/gateway/wan_addresses.go`、`agent/telemetry.go` |
 | 暴露面采集与单臂 DNAT 审计 | `CollectExposure` 复用 `ReadWANStatus` / 缓存的 `WANStatus`，消除单臂无 `network.interface.wan` 时的冗余 `ubus` 调用；在单臂 `lan` 回退模式下兼容审计 `src="lan"` 的 DNAT 转发规则。 | `agent/internal/gateway/exposure.go`、`agent/internal/gateway/env.go`、`agent/gateway_bridge.go` |
+| 单臂局域网发现与多源主机名融合 | 可选 `lanDiscovery` 按周期执行限并发轻量探测预热内核邻居表，严格仅收录携带有效非零 MAC 且状态存活的真实主机，绝不伪造离线 `knownHosts`；主机名按「设备备注库 > `knownHosts` > `/etc/ethers` & `/etc/hosts` > `dhcp.leases` > 异步短超时 PTR 缓存」融合。 | `agent/internal/config/site_discovery.go`、`agent/internal/gateway/lan_discovery.go`、`agent/collect_clients.go` |
+| 虚拟化硬件视图、公网出口 IP 与外部双活 Tailscale | 按 `/proc/stat` 动态输出 `cpuCores`，通过 DMI / hypervisor 识别虚拟网关并过滤 QEMU USB Tablet 噪音，标注 `virtio_net` 单臂网口；可选 `publicIp.commandPath` 无 shell 直接执行并强制 ≥15 分钟缓存与公网单播校验后才送 `wan_isp` 解析；可选 `tailscaleRouters` 在本机无 `tailscaled` 时按实测可达性聚合外部子网路由状态。 | `agent/internal/hardware/platform.go`、`agent/internal/hardware/hardware_io.go`、`agent/internal/gateway/public_ip.go`、`agent/internal/gateway/tailscale_external.go`、`src/features/hardware/VirtualGatewayPanel.tsx` |
 
 ## 二、源码安全加固边界（8 项）
 

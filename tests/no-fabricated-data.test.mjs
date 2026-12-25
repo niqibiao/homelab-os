@@ -176,3 +176,66 @@ test("WAN rates and port roles follow netifd, including DHCP on eth1", () => {
   const offline = mergeLiveTelemetry(live, { system: {}, ports: [ports[0]] });
   assert.equal(offline.router.wan1DownMbps, undefined);
 });
+
+test("virtual single-arm gateway normalizes dynamic cores, VirtIO port, public IP, and external tailscale routers", () => {
+  const live = mergeLiveTelemetry(createLiveBaseSnapshot(), {
+    mode: "live",
+    timestamp: 2000,
+    system: {
+      host: "Shadow-GW",
+      osVersion: "OpenWrt",
+      virtualized: true,
+      hypervisor: "QEMU/KVM",
+      platformModel: "QEMU Standard PC",
+      cpuModel: "Example vCPU",
+      cpuCount: 2,
+      cpuPct: 12.5,
+      cpuCores: [10.0, 15.0],
+      wanOnline: true,
+      wanSingleArm: true,
+      wanIp: "192.0.2.102",
+      wanPublicIp: "203.0.113.5",
+      wanIsp: "China Telecom",
+    },
+    ports: [
+      {
+        id: "eth0",
+        status: "up-1g",
+        speedMbps: 0,
+        duplex: "--",
+        driver: "virtio_net",
+        virtual: true,
+        singleArm: true,
+        rxMbps: 1,
+        txMbps: 2,
+        crcErrors: 0,
+        ratesValid: true,
+        wan: true,
+      },
+    ],
+    tailscale: {
+      online: true,
+      mode: "external",
+      ip: "100.64.0.10",
+      subnet: "192.0.2.0/24",
+      directPeers: 2,
+      relayPeers: 0,
+      routers: [
+        { name: "router-a", ip: "192.0.2.20", tailscaleIp: "100.64.0.10", role: "primary", online: true, latencyMs: 0.8 },
+        { name: "router-b", ip: "192.0.2.21", tailscaleIp: "100.64.0.11", role: "standby", online: true, latencyMs: 1.1 },
+      ],
+    },
+  });
+  assert.equal(live.router.virtualized, true);
+  assert.equal(live.router.model, "Virtual Gateway (QEMU/KVM)");
+  assert.deepEqual(live.router.cpuCores, [10.0, 15.0]);
+  assert.equal(live.router.wanPublicIp, "203.0.113.5");
+  assert.equal(live.router.wanSingleArm, true);
+  assert.equal(live.ports.length, 1);
+  assert.equal(live.ports[0].virtual, true);
+  assert.equal(live.ports[0].singleArm, true);
+  assert.equal(live.ports[0].label, "ETH0 / WAN+LAN");
+  assert.equal(live.tailscale.mode, "external");
+  assert.equal(live.tailscale.online, true);
+  assert.equal(live.tailscale.routers?.length, 2);
+});

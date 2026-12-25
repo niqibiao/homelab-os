@@ -101,6 +101,11 @@ export function HardwareRadioV5({
 
   const nvmeDrive = snap.storage.find((d) => d.interface.toLowerCase().includes("nvme")) || snap.storage[0];
   const fan = snap.router.fan;
+  const hideThermal =
+    snap.router.virtualized === true &&
+    !fan?.available &&
+    typeof snap.router.tempC !== "number" &&
+    typeof (snap.router.cpuPowerW ?? snap.router.powerWatts) !== "number";
 
   const mobileHeader = compact && (
     <div className="flex flex-col gap-3">
@@ -165,7 +170,9 @@ export function HardwareRadioV5({
               compact={compact}
               onSelectPort={setSelectedPortId}
             />
-            <HardwareThermalSection snap={snap} fan={fan} nvmeDrive={nvmeDrive} compact={compact} />
+            {!hideThermal && (
+              <HardwareThermalSection snap={snap} fan={fan} nvmeDrive={nvmeDrive} compact={compact} />
+            )}
           </div>
         </div>
 

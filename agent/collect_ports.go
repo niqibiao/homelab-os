@@ -18,6 +18,8 @@ type rawPortRead struct {
 	speed    int
 	speedOK  bool
 	duplex   string
+	driver   string
+	virtual  bool
 	rxB      uint64
 	rxOK     bool
 	txB      uint64
@@ -61,12 +63,18 @@ func readSysfsPorts(wanPort string) ([]rawPortRead, map[string]bool) {
 		rxB, rxErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/rx_bytes")), 10, 64)
 		txB, txErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/tx_bytes")), 10, 64)
 		crc, crcErr := strconv.ParseUint(readTrim(filepath.Join(base, "statistics/rx_crc_errors")), 10, 64)
+		driver := ""
+		if tgt, err := os.Readlink(filepath.Join(base, "device/driver")); err == nil {
+			driver = filepath.Base(tgt)
+		}
 		reads = append(reads, rawPortRead{
 			name:     name,
 			state:    state,
 			speed:    speed,
 			speedOK:  speedOK,
 			duplex:   duplex,
+			driver:   driver,
+			virtual:  isVirtualNetDriver(driver),
 			rxB:      rxB,
 			rxOK:     rxErr == nil,
 			txB:      txB,
@@ -190,6 +198,9 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 			Status:     status,
 			SpeedMbps:  speedPtr,
 			Duplex:     rd.duplex,
+			Driver:     rd.driver,
+			Virtual:    rd.virtual,
+			SingleArm:  wan.FallbackLAN && rd.name == wanPort,
 			RxMbps:     rxPtr,
 			TxMbps:     txPtr,
 			CRCErrors:  rd.crc,
@@ -219,6 +230,15 @@ func applyPortReads(a *Agent, reads []rawPortRead, present map[string]bool, now 
 
 	if a.sub.portHistory != nil {
 		a.sub.portHistory.Record(now, histSamples)
+	}
+}
+
+func isVirtualNetDriver(driver string) bool {
+	switch strings.ToLower(strings.TrimSpace(driver)) {
+	case "virtio_net", "vmxnet3", "hv_netvsc", "xen-netfront", "veth":
+		return true
+	default:
+		return false
 	}
 }
 

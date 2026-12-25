@@ -304,9 +304,17 @@ export function SettingsSectionBody({
               <span className="font-medium text-[var(--u5-ink)]">{snap.router.ispDisplay || snap.router.ispName}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-[var(--u5-ink-3)]">{tr("公网 IPv4")}</span>
-              <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanIp || "—"}</span>
+              <span className="text-[var(--u5-ink-3)]">{snap.router.wanSingleArm ? tr("公网出口 IP") : tr("公网 IPv4")}</span>
+              <span className="u5-mono font-medium text-[var(--u5-ink)]">
+                {(snap.router.wanSingleArm ? snap.router.wanPublicIp : snap.router.wanIp) || "—"}
+              </span>
             </div>
+            {snap.router.wanSingleArm && (
+              <div className="flex justify-between">
+                <span className="text-[var(--u5-ink-3)]">{tr("单臂网关 IP")}</span>
+                <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.gatewayIp || "—"}</span>
+              </div>
+            )}
             <div className="flex flex-col justify-between gap-1 [overflow-wrap:anywhere] md:flex-row">
               <span className="text-[var(--u5-ink-3)]">{tr("IPv6 前缀")}</span>
               <span className="u5-mono font-medium text-[var(--u5-ink)]">{snap.router.wanAddress?.ipv6Prefix || "—"}</span>
@@ -378,7 +386,13 @@ export function SettingsSectionBody({
                 : "bg-[var(--u5-subtle)] text-[var(--u5-ink-3)]"
             }`}
           >
-            {snap.tailscale.online ? tr("在线托管中") : tr("离线")}
+            {snap.tailscale.mode === "external"
+              ? snap.tailscale.online
+                ? tr("外部双活在线")
+                : tr("外部节点离线")
+              : snap.tailscale.online
+                ? tr("在线托管中")
+                : tr("离线")}
           </span>
         </div>
         <div className="grid grid-cols-1 gap-x-8 gap-y-3 py-1 text-[length:var(--u5-fs-sm)] sm:grid-cols-2">
@@ -388,7 +402,9 @@ export function SettingsSectionBody({
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("Tailscale 版本")}</span>
-            <span className="u5-mono truncate text-right text-[var(--u5-ink)]">{snap.tailscale.version || "—"}</span>
+            <span className="u5-mono truncate text-right text-[var(--u5-ink)]">
+              {snap.tailscale.mode === "external" ? tr("外部子网路由") : snap.tailscale.version || "—"}
+            </span>
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-3)]">{tr("直连节点")}</span>
@@ -399,6 +415,28 @@ export function SettingsSectionBody({
             <span className="u5-mono whitespace-nowrap text-[var(--u5-ink-2)]">{tr("{0} 台", snap.tailscale.relayPeers)}</span>
           </div>
         </div>
+        {snap.tailscale.mode === "external" && snap.tailscale.routers && snap.tailscale.routers.length > 0 && (
+          <div className="divide-y divide-[var(--u5-hairline)] border-t border-[var(--u5-hairline)] pt-2">
+            {snap.tailscale.routers.map((rt) => (
+              <div key={`${rt.name}-${rt.ip}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-[length:var(--u5-fs-sm)]">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${rt.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-border)]"}`} />
+                  <span className="truncate font-medium text-[var(--u5-ink)]">{rt.name}</span>
+                  {rt.role && (
+                    <span className="u5-badge bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]">
+                      {rt.role === "primary" ? tr("主节点") : rt.role === "standby" ? tr("备节点") : rt.role}
+                    </span>
+                  )}
+                </div>
+                <div className="u5-mono flex flex-wrap items-center gap-3 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]">
+                  <span>{rt.ip}</span>
+                  {rt.tailscaleIp && <span>{rt.tailscaleIp}</span>}
+                  <span>{rt.online ? (typeof rt.latencyMs === "number" ? `${rt.latencyMs.toFixed(1)} ms` : tr("在线")) : tr("离线")}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     );
   }

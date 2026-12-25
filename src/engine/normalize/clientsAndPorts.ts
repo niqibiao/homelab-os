@@ -361,7 +361,10 @@ export function normalizePorts(
     if (!idTrim) continue;
     const status = lp.status === "up-2.5g" || lp.status === "up-1g" || lp.status === "down" ? lp.status : "down";
     const peerName = status !== "down" ? inferPortPeer(idTrim) : undefined;
-    const meta = defaultPortMeta(idTrim, peerName, wanOnline, lp.wan === true);
+    const singleArm = lp.singleArm === true;
+    const driver = cleanStr(lp.driver) || undefined;
+    const virtual = lp.virtual === true;
+    const meta = defaultPortMeta(idTrim, peerName, wanOnline, lp.wan === true, singleArm);
     const duplex = lp.duplex === "Full" || lp.duplex === "Half" ? lp.duplex : "--";
     const speedNum = finiteNum(lp.speedMbps);
     const crcNum = finiteNum(lp.crcErrors);
@@ -371,6 +374,9 @@ export function normalizePorts(
       status,
       speedMbps: speedNum !== undefined ? speedNum : 0,
       duplex,
+      driver,
+      virtual: virtual || undefined,
+      singleArm: singleArm || undefined,
       rxMbps: lp.ratesValid === false ? undefined : finiteNum(lp.rxMbps),
       txMbps: lp.ratesValid === false ? undefined : finiteNum(lp.txMbps),
       crcErrors: crcNum !== undefined ? crcNum : 0,

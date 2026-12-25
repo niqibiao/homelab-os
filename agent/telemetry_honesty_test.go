@@ -34,15 +34,15 @@ func TestSystemTelemetryUnmeasuredSerializesNull(t *testing.T) {
 	if !exists {
 		t.Fatalf("expected key cpuCores to be present, json=%s", string(raw))
 	}
-	if string(coresRaw) != "[null,null,null,null]" {
-		t.Fatalf("expected unmeasured cpuCores to serialize as [null,null,null,null], got %s", string(coresRaw))
+	if string(coresRaw) != "null" {
+		t.Fatalf("expected unmeasured cpuCores to serialize as null, got %s", string(coresRaw))
 	}
 }
 
 func TestSystemTelemetryMeasuredZeroDistinctFromNull(t *testing.T) {
 	sys := SystemTelemetry{
 		CPUPct:         float64Ptr(0),
-		CPUCores:       [4]*float64{float64Ptr(0), nil, float64Ptr(12.5), float64Ptr(0)},
+		CPUCores:       []*float64{float64Ptr(0), nil, float64Ptr(12.5)},
 		MemUsedGB:      float64Ptr(0),
 		MemTotalGB:     float64Ptr(0),
 		TempC:          float64Ptr(0),
@@ -65,8 +65,24 @@ func TestSystemTelemetryMeasuredZeroDistinctFromNull(t *testing.T) {
 			t.Fatalf("expected measured zero %q to serialize as 0, got %s", key, string(fields[key]))
 		}
 	}
-	if string(fields["cpuCores"]) != "[0,null,12.5,0]" {
-		t.Fatalf("expected cpuCores [0,null,12.5,0], got %s", string(fields["cpuCores"]))
+	if string(fields["cpuCores"]) != "[0,null,12.5]" {
+		t.Fatalf("expected cpuCores [0,null,12.5], got %s", string(fields["cpuCores"]))
+	}
+}
+
+func TestParseProcStatCPUDynamicCoreCount(t *testing.T) {
+	twoCore1 := "cpu  100 0 100 800 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0\n"
+	twoCore2 := "cpu  150 0 150 900 0 0 0 0\ncpu0 80 0 70 450 0 0 0 0\ncpu1 70 0 80 450 0 0 0 0\n"
+	pct1, cores1, tot, idle, ct, ci := parseProcStatCPU(twoCore1, 0, 0, nil, nil)
+	if pct1 != nil || len(cores1) != 2 || cores1[0] != nil || cores1[1] != nil {
+		t.Fatalf("first sample should establish 2-core baseline, got pct=%v cores=%v", pct1, cores1)
+	}
+	pct2, cores2, _, _, _, _ := parseProcStatCPU(twoCore2, tot, idle, ct, ci)
+	if pct2 == nil || *pct2 != 50.0 {
+		t.Fatalf("expected total cpuPct=50.0, got %v", pct2)
+	}
+	if len(cores2) != 2 || cores2[0] == nil || cores2[1] == nil || *cores2[0] != 50.0 || *cores2[1] != 50.0 {
+		t.Fatalf("expected exactly 2 cores at 50%%, got %+v", cores2)
 	}
 }
 

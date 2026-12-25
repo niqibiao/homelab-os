@@ -115,8 +115,13 @@ type SystemTelemetry struct {
 	Host           string               `json:"host"`
 	OSVersion      string               `json:"osVersion"`
 	KernelVersion  string               `json:"kernelVersion"`
+	Virtualized    bool                 `json:"virtualized,omitempty"`
+	Hypervisor     string               `json:"hypervisor,omitempty"`
+	PlatformModel  string               `json:"platformModel,omitempty"`
+	CPUModel       string               `json:"cpuModel,omitempty"`
+	CPUCount       int                  `json:"cpuCount,omitempty"`
 	CPUPct         *float64             `json:"cpuPct"`
-	CPUCores       [4]*float64          `json:"cpuCores"`
+	CPUCores       []*float64           `json:"cpuCores"`
 	MemUsedGB      *float64             `json:"memUsedGb"`
 	MemTotalGB     *float64             `json:"memTotalGb"`
 	UptimeSec      int64                `json:"uptimeSec"`
@@ -126,6 +131,8 @@ type SystemTelemetry struct {
 	LanIP          string               `json:"lanIp,omitempty"`
 	WanProto       string               `json:"wanProto,omitempty"`
 	WanIP          string               `json:"wanIp"`
+	WanPublicIP    string               `json:"wanPublicIp,omitempty"`
+	WanSingleArm   bool                 `json:"wanSingleArm,omitempty"`
 	WanAddress     *WANAddressSummary   `json:"wanAddress,omitempty"`
 	WanISP         string               `json:"wanIsp,omitempty"`
 	WanASN         string               `json:"wanAsn,omitempty"`
@@ -145,6 +152,9 @@ type PortTelemetry struct {
 	Status     string   `json:"status"`
 	SpeedMbps  *int     `json:"speedMbps"`
 	Duplex     string   `json:"duplex"`
+	Driver     string   `json:"driver,omitempty"`
+	Virtual    bool     `json:"virtual,omitempty"`
+	SingleArm  bool     `json:"singleArm,omitempty"`
 	RxMbps     *float64 `json:"rxMbps"`
 	TxMbps     *float64 `json:"txMbps"`
 	CRCErrors  uint64   `json:"crcErrors"`
@@ -264,12 +274,24 @@ type MihomoTelemetry struct {
 	RuleProviders    []MihomoRuleProvider       `json:"ruleProviders,omitempty"`
 }
 
+type TailscaleRouterStatus struct {
+	Name        string   `json:"name"`
+	IP          string   `json:"ip"`
+	TailscaleIP string   `json:"tailscaleIp,omitempty"`
+	Role        string   `json:"role,omitempty"`
+	Online      bool     `json:"online"`
+	LatencyMs   *float64 `json:"latencyMs,omitempty"`
+}
+
 type TailscaleTelemetry struct {
-	Online      bool   `json:"online"`
-	IP          string `json:"ip"`
-	Version     string `json:"version"`
-	DirectPeers int    `json:"directPeers"`
-	RelayPeers  int    `json:"relayPeers"`
+	Online      bool                    `json:"online"`
+	IP          string                  `json:"ip"`
+	Subnet      string                  `json:"subnet,omitempty"`
+	Version     string                  `json:"version"`
+	Mode        string                  `json:"mode,omitempty"`
+	DirectPeers int                     `json:"directPeers"`
+	RelayPeers  int                     `json:"relayPeers"`
+	Routers     []TailscaleRouterStatus `json:"routers,omitempty"`
 }
 
 type HostServiceTelemetry struct {

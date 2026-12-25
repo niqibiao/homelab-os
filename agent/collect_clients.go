@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"homelab-agent/internal/config"
+	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/store"
 )
 
@@ -49,7 +50,15 @@ func (a *Agent) readClients(connsByIP map[string]int) []ClientTelemetry {
 	apSnapshot := snapshotAPClients(a)
 
 	byMAC, hasDhcpLease := readDHCPLeases(staticMACs, apSnapshot, connsByIP)
-	neighReachable, neighFailed, ipClaims := mergeIPv4Neighbors(byMAC, staticMACs, apSnapshot, connsByIP, a.siteConfig())
+	var isVerified func(string) bool
+	if a.siteConfig().LANDiscovery.Enabled && a.sub.lanDisc != nil {
+		now := time.Now()
+		isVerified = func(ip string) bool {
+			return a.sub.lanDisc.IsRecentlyVerified(ip, now)
+		}
+	}
+	neighReachable, neighFailed, ipClaims := mergeIPv4NeighborsWithVerified(byMAC, staticMACs, apSnapshot, connsByIP, a.siteConfig(), isVerified)
+	applyMultiSourceHostnames(a, byMAC, staticMACs, apSnapshot)
 	nextIPConflicts := detectIPConflicts(byMAC, ipClaims)
 	bestByIP := selectBestClientsByIP(byMAC, apSnapshot, hasDhcpLease, neighReachable, neighFailed)
 
@@ -143,12 +152,61 @@ func addIPClaim(claims map[string]map[string]struct{}, ip, mac string) {
 	set[mac] = struct{}{}
 }
 
+func applyMultiSourceHostnames(a *Agent, byMAC map[string]*ClientTelemetry, staticMACs map[string]string, apSnapshot map[string]apClientInfo) {
+	hosts := gw.ReadHostsFile("/etc/hosts")
+	ethers := gw.ReadEthersFile("/etc/ethers")
+	site := a.siteConfig()
+	ctx := a.agentBaseContext()
+	for mac, c := range byMAC {
+		if c == nil {
+			continue
+		}
+		var knownName string
+		if kh, ok := site.LookupKnownHost(mac, c.IP); ok {
+			knownName = kh.Name
+		}
+		dhcpName := c.Hostname
+		if dhcpName == "" || dhcpName == "*" || dhcpName == c.IP {
+			if sn := staticMACs[mac]; sn != "" {
+				dhcpName = sn
+			} else if ap, ok := apSnapshot[mac]; ok && ap.Hostname != "" {
+				dhcpName = ap.Hostname
+			} else {
+				dhcpName = ""
+			}
+		}
+		ptrName := ""
+		if knownName == "" && ethers[mac] == "" && hosts[c.IP] == "" && dhcpName == "" && a.sub.lanDisc != nil {
+			ptrName = a.sub.lanDisc.LookupPTRCached(ctx, c.IP)
+		}
+		c.Hostname = gw.ResolveHostname(gw.HostnameInput{
+			IP:             c.IP,
+			KnownHostName:  knownName,
+			EthersName:     ethers[mac],
+			HostsName:      hosts[c.IP],
+			DHCPName:       dhcpName,
+			ReverseDNSName: ptrName,
+		})
+	}
+}
+
 func mergeIPv4Neighbors(
 	byMAC map[string]*ClientTelemetry,
 	staticMACs map[string]string,
 	apSnapshot map[string]apClientInfo,
 	connsByIP map[string]int,
 	site *config.SiteConfig,
+) (map[string]bool, map[string]bool, map[string]map[string]struct{}) {
+	return mergeIPv4NeighborsWithVerified(byMAC, staticMACs, apSnapshot, connsByIP, site, nil)
+}
+
+func mergeIPv4NeighborsWithVerified(
+	byMAC map[string]*ClientTelemetry,
+	staticMACs map[string]string,
+	apSnapshot map[string]apClientInfo,
+	connsByIP map[string]int,
+	site *config.SiteConfig,
+	isRecentlyVerified func(string) bool,
 ) (map[string]bool, map[string]bool, map[string]map[string]struct{}) {
 	out, err := cmdOutputTimeout(3*time.Second, "ip", "-4", "neigh", "show", "dev", "br-lan")
 	if err != nil {
@@ -160,7 +218,7 @@ func mergeIPv4Neighbors(
 		}
 		return make(map[string]bool), make(map[string]bool), claims
 	}
-	return mergeIPv4NeighborLines(string(out), byMAC, staticMACs, apSnapshot, connsByIP, site)
+	return mergeIPv4NeighborLinesWithVerified(string(out), byMAC, staticMACs, apSnapshot, connsByIP, site, isRecentlyVerified)
 }
 
 func mergeIPv4NeighborLines(
@@ -170,6 +228,18 @@ func mergeIPv4NeighborLines(
 	apSnapshot map[string]apClientInfo,
 	connsByIP map[string]int,
 	site *config.SiteConfig,
+) (map[string]bool, map[string]bool, map[string]map[string]struct{}) {
+	return mergeIPv4NeighborLinesWithVerified(out, byMAC, staticMACs, apSnapshot, connsByIP, site, nil)
+}
+
+func mergeIPv4NeighborLinesWithVerified(
+	out string,
+	byMAC map[string]*ClientTelemetry,
+	staticMACs map[string]string,
+	apSnapshot map[string]apClientInfo,
+	connsByIP map[string]int,
+	site *config.SiteConfig,
+	isRecentlyVerified func(string) bool,
 ) (map[string]bool, map[string]bool, map[string]map[string]struct{}) {
 	neighReachable := make(map[string]bool)
 	neighFailed := make(map[string]bool)
@@ -210,24 +280,29 @@ func mergeIPv4NeighborLines(
 			}
 			continue
 		}
-		if mac == "" {
+		if mac == "" || !gw.IsUsableClientMAC(mac) {
 			continue
 		}
 		if isLANClientIP(ip, site) {
 			addIPClaim(ipClaims, ip, mac)
 		}
 		activeReach := state == "REACHABLE" || state == "DELAY" || state == "PROBE"
-		if activeReach {
+		verifiedStale := state == "STALE" && site != nil && site.LANDiscovery.Enabled && isRecentlyVerified != nil && isRecentlyVerified(ip)
+		if activeReach || verifiedStale {
 			neighReachable[mac] = true
 		}
 		if c, ok := byMAC[mac]; ok {
-			if activeReach || (c.Conns > 0 && !neighFailedIP[c.IP]) {
+			if activeReach || verifiedStale || (c.Conns > 0 && !neighFailedIP[c.IP]) {
 				c.Online = true
 			}
 			c.Conns = connsByIP[c.IP]
 		} else if isLANClientIP(ip, site) {
 			ap, known := apSnapshot[mac]
-			next := leaselessNeighbor{ip: ip, conns: connsByIP[ip], rank: leaselessRank(activeReach, ap.Online, known, connsByIP[ip])}
+			rank := leaselessRank(activeReach, ap.Online, known, connsByIP[ip])
+			if rank == 0 && verifiedStale {
+				rank = 2
+			}
+			next := leaselessNeighbor{ip: ip, conns: connsByIP[ip], rank: rank}
 			if prev := leaseless[mac]; next.rank > 0 && next.betterThan(prev) {
 				leaseless[mac] = next
 			}

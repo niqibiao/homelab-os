@@ -93,6 +93,39 @@ func TestHardwareIO(t *testing.T) {
 	}
 }
 
+func TestHardwareIOFiltersQEMUUSBTablet(t *testing.T) {
+	root := t.TempDir()
+	write := func(path, value string) {
+		t.Helper()
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(value), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("bus/usb/devices/usb3/product", "EHCI Host Controller")
+	write("bus/usb/devices/3-1/idVendor", "0627")
+	write("bus/usb/devices/3-1/idProduct", "0001")
+	write("bus/usb/devices/3-1/manufacturer", "QEMU")
+	write("bus/usb/devices/3-1/product", "QEMU USB Tablet")
+	write("bus/usb/devices/3-1/speed", "480")
+	write("bus/usb/devices/3-1/3-1:1.0/bInterfaceClass", "03")
+	write("bus/usb/devices/3-1/devnum", "2")
+	var c IOCollector
+	c.root = root
+	h := c.Sample(&config.SiteConfig{}, time.Now())
+	if len(h.USBDevices) != 0 {
+		t.Fatalf("expected QEMU USB Tablet filtered out, got %+v", h.USBDevices)
+	}
+	for _, s := range h.USB2Slots {
+		if s.State != "empty" {
+			t.Fatalf("filtered virtual tablet must not occupy USB slot: %+v", h.USB2Slots)
+		}
+	}
+}
+
 func BenchmarkHardwareIO(b *testing.B) {
 	var c IOCollector
 	for b.Loop() {

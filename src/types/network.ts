@@ -210,11 +210,23 @@ export interface EthernetPort {
   status: "up-2.5g" | "up-1g" | "down" | "standby";
   speedMbps: number;
   duplex: "Full" | "Half" | "--";
+  driver?: string;
+  virtual?: boolean;
+  singleArm?: boolean;
   rxMbps?: number;
   txMbps?: number;
   crcErrors: number;
   linkFlaps: number;
   cableNote?: string;
+}
+
+export interface TailscaleRouterStatus {
+  name: string;
+  ip: string;
+  tailscaleIp?: string;
+  role?: string;
+  online: boolean;
+  latencyMs?: number;
 }
 
 export interface UsNode {
@@ -441,10 +453,14 @@ export interface NetworkSnapshot {
     cpuModel: string;
     osVersion: string;
     kernelVersion: string;
+    virtualized?: boolean;
+    hypervisor?: string;
+    platformModel?: string;
+    cpuCount?: number;
     gatewayIp?: string;
     uptimeSec?: number;
     cpuLoadPct?: number;
-    cpuCores?: [number, number, number, number];
+    cpuCores?: number[];
     load1?: number;
     conntrackCount?: number;
     memUsedGb?: number;
@@ -457,6 +473,8 @@ export interface NetworkSnapshot {
     powerWatts?: number;
     wanActive: "WAN1" | "WAN2";
     wanIp?: string;
+    wanPublicIp?: string;
+    wanSingleArm?: boolean;
     wanAddress?: {
       ipv6Prefix?: string;
       since: number;
@@ -540,6 +558,8 @@ export interface NetworkSnapshot {
   };
   tailscale: {
     online: boolean;
+    ip?: string;
+    mode?: "local" | "external";
     version: string;
     subnet: string;
     peersOnline?: number;
@@ -547,6 +567,7 @@ export interface NetworkSnapshot {
     relayPeers?: number;
     rxMbps?: number;
     txMbps?: number;
+    routers?: TailscaleRouterStatus[];
   };
   storage: StorageDrive[];
   docker: DockerContainer[];

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"homelab-agent/internal/config"
 )
 
 func TestLeaselessClientsStayWhileAssociated(t *testing.T) {
@@ -45,5 +47,44 @@ func TestLeaselessClientsStayWhileAssociated(t *testing.T) {
 	}
 	if c := byMAC[moved]; c == nil || c.IP != "192.0.2.75" {
 		t.Errorf("the reachable address must win over the old one: %+v", c)
+	}
+}
+
+func TestSingleArmLANDiscoveryAndHostnamePriority(t *testing.T) {
+	site := &config.SiteConfig{
+		GatewayIP:    "192.0.2.102",
+		LANSubnet:    "192.0.2.0/24",
+		LANDiscovery: config.LANDiscoveryConfig{Enabled: true, IntervalSec: 180},
+		KnownHosts: []config.KnownHost{
+			{MAC: "02:00:00:00:00:81", IP: "192.0.2.81", Name: "Core Server"},
+			{MAC: "02:00:00:00:00:89", IP: "192.0.2.89", Name: "Offline Box"},
+		},
+	}
+	site.Normalize()
+
+	neigh := "192.0.2.81 lladdr 02:00:00:00:00:81 STALE\n" +
+		"192.0.2.82 lladdr 02:00:00:00:00:82 FAILED\n" +
+		"192.0.2.83 lladdr 00:00:00:00:00:00 STALE\n"
+	byMAC := map[string]*ClientTelemetry{}
+	mergeIPv4NeighborLinesWithVerified(neigh, byMAC, nil, nil, map[string]int{}, site, func(ip string) bool {
+		return ip == "192.0.2.81"
+	})
+	if c := byMAC["02:00:00:00:00:81"]; c == nil || !c.Online {
+		t.Fatalf("verified STALE host must stay online in single-arm mode: %+v", c)
+	}
+	if byMAC["02:00:00:00:00:82"] != nil {
+		t.Fatal("FAILED host must not be listed")
+	}
+	if byMAC["00:00:00:00:00:00"] != nil {
+		t.Fatal("zero MAC must not be listed")
+	}
+	if byMAC["02:00:00:00:00:89"] != nil {
+		t.Fatal("offline knownHost absent from neighbor table must never be fabricated online")
+	}
+
+	a := &Agent{life: agentLifecycle{site: site}}
+	applyMultiSourceHostnames(a, byMAC, nil, nil)
+	if byMAC["02:00:00:00:00:81"].Hostname != "Core Server" {
+		t.Fatalf("expected knownHost name Core Server, got %q", byMAC["02:00:00:00:00:81"].Hostname)
 	}
 }

@@ -426,6 +426,11 @@ func (a *Agent) refreshAsyncMetrics() {
 		defer recoverTask("async.host")
 		defer wg.Done()
 		ts = readTailscaleLive()
+		if ts.Online {
+			ts.Mode = "local"
+		} else if ts.Version == "" && len(a.siteConfig().TailscaleRouters) > 0 {
+			ts = gw.ReadTailscaleExternal(a.life.ctx, a.siteConfig().TailscaleRouters, a.siteConfig().LANSubnet, nil)
+		}
 		svcs = readHostServices()
 		sqm = readSQMConfig()
 		if needSataCheck {
@@ -479,8 +484,17 @@ func (a *Agent) refreshAsyncMetrics() {
 		rprovs = (opsBridge{a}).fetchMihomoRuleProviders()
 		mihomoOK = true
 		(opsBridge{a}).refreshMihomoMeta(false)
-		if wanIP, _ := a.cachedWANAddress(); wanIP != "" && !gw.IsPrivateOrReservedIP(wanIP) {
-			_, _, _ = a.resolveWanISP(wanIP)
+		wanIP, _ := a.cachedWANAddress()
+		ispTarget := ""
+		if wanIP != "" && !gw.IsPrivateOrReservedIP(wanIP) {
+			ispTarget = wanIP
+		} else if a.sub.publicIP != nil && a.siteConfig().PublicIP.CommandPath != "" {
+			if pubIP := a.sub.publicIP.Resolve(a.life.ctx, a.siteConfig().PublicIP); pubIP != "" && !gw.IsPrivateOrReservedIP(pubIP) {
+				ispTarget = pubIP
+			}
+		}
+		if ispTarget != "" {
+			_, _, _ = a.resolveWanISP(ispTarget)
 		}
 	}()
 

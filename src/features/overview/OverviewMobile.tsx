@@ -197,7 +197,9 @@ export function OverviewMobile({
       <section className="u5-m-card flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[length:var(--u5-fs-lg)] font-semibold text-[var(--u5-ink)]">{tr("ISP 健康")}</span>
-          <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{snap.router.wanIp || "—"}</span>
+          <span className="u5-mono shrink-0 text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
+            {snap.router.wanPublicIp || snap.router.wanIp || "—"}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -278,7 +280,11 @@ export function OverviewMobile({
         <div className="flex min-h-[48px] items-center justify-between px-4 py-2.5">
           <span className="text-[var(--u5-ink)]">Tailscale</span>
           <span className={`u5-mono text-[length:var(--u5-fs-base)] ${snap.tailscale.online ? "text-[var(--u5-ok)]" : "text-[var(--u5-ink-3)]"}`}>
-            {snap.tailscale.online ? snap.tailscale.subnet || tr("在线") : tr("离线")}
+            {snap.tailscale.online
+              ? snap.tailscale.mode === "external" && snap.tailscale.routers?.length
+                ? tr("{0}/{1} 节点在线", snap.tailscale.routers.filter((r) => r.online).length, snap.tailscale.routers.length)
+                : snap.tailscale.subnet || tr("在线")
+              : tr("离线")}
           </span>
         </div>
         <button type="button" onClick={onOpenHardware} className="flex min-h-[48px] w-full items-center justify-between px-4 py-2.5 text-left active:bg-[var(--u5-hover)]">

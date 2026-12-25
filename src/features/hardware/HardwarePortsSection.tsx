@@ -11,6 +11,7 @@ import {
   fmtCompactRate,
   fmtUptimeZh,
 } from "../../components/v5/UniFiPrimitives";
+import { VirtualGatewayPanel } from "./VirtualGatewayPanel";
 
 // Linux reports counters at the gateway. On a LAN port the client is the sender of RX.
 export function portDirections<T>(role: EthernetPort["role"], rx: T, tx: T) {
@@ -73,7 +74,7 @@ export function HardwarePortsSection({
       {!compact && (
         <div className="flex flex-col gap-0.5">
           <span className="whitespace-nowrap text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
-            BKHD H31XF-N150
+            {snap.router.model || "BKHD H31XF-N150"}
           </span>
           <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {snap.router.cpuModel} / {snap.router.osVersion}
@@ -81,75 +82,85 @@ export function HardwarePortsSection({
         </div>
       )}
 
-      <div className="u5-n150-stage relative flex h-[210px] w-full items-center justify-center overflow-hidden sm:h-[250px] lg:h-[260px] [&_.bk-drawing]:!my-0 [&_.bk-drawing]:shrink-0">
-        <N150Chassis
-          view={chassisView}
-          manual={chassisManual}
-          artPrefix="hw-front"
-          onCamera={(v, m) => {
-            setChassisView(v);
-            setChassisManual(m);
-          }}
-          select={(id) => {
-            const hit = ports.find((p) => p.id.toLowerCase() === id.toLowerCase());
-            if (hit) onSelectPort(hit.id);
-            else setSelectedFrontPort(id);
-          }}
+      {snap.router.virtualized ? (
+        <VirtualGatewayPanel
+          snap={snap}
           ports={ports}
-          io={snap.router.hardwareIo}
-          online={true}
-          rpm={fan?.rpm ?? snap.router.fanRpm}
+          activePort={activePort}
+          onSelectPort={onSelectPort}
         />
-      </div>
+      ) : (
+        <div className="u5-n150-stage relative flex h-[210px] w-full items-center justify-center overflow-hidden sm:h-[250px] lg:h-[260px] [&_.bk-drawing]:!my-0 [&_.bk-drawing]:shrink-0">
+          <N150Chassis
+            view={chassisView}
+            manual={chassisManual}
+            artPrefix="hw-front"
+            onCamera={(v, m) => {
+              setChassisView(v);
+              setChassisManual(m);
+            }}
+            select={(id) => {
+              const hit = ports.find((p) => p.id.toLowerCase() === id.toLowerCase());
+              if (hit) onSelectPort(hit.id);
+              else setSelectedFrontPort(id);
+            }}
+            ports={ports}
+            io={snap.router.hardwareIo}
+            online={true}
+            rpm={fan?.rpm ?? snap.router.fanRpm}
+          />
+        </div>
+      )}
 
       <div className="flex flex-col gap-2">
-        {chassisView === "front" ? (
-          <div className="bk-twin !flex min-h-[84px] w-full items-center [container-type:inline-size] [&_.bk-front]:!min-h-[84px] [&_.bk-front]:w-full [&_.bk-front]:!pb-0 [&_.bk-front_button]:rounded-[var(--u5-r-ctrl)] [&_.bk-front_button]:px-1 [&_.bk-front_button]:py-1.5 [&_.bk-front_button]:transition [&_.bk-front_button:hover]:bg-[var(--u5-hover)]">
-            <FrontPorts
-              active={selectedFrontPort}
-              select={setSelectedFrontPort}
-              io={snap.router.hardwareIo}
-              artPrefix="hw-front"
-            />
-          </div>
-        ) : (
-          <div className="grid min-h-[84px] w-full grid-cols-6 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("背面 6 口 2.5G 物理网口")}>
-            {ports.map((p) => {
-              const isSelected = activePort?.id === p.id;
-              const up = p.status !== "down";
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => onSelectPort(p.id)}
-                  aria-pressed={isSelected}
-                  className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[var(--u5-r-ctrl)] px-1 py-1.5 text-center transition ${
-                    isSelected ? "bg-[var(--u5-selected)]" : "bg-transparent hover:bg-[var(--u5-hover)]"
-                  }`}
-                >
-                  <span
-                    className={`u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase leading-none ${
-                      isSelected ? "text-[var(--u5-blue)]" : up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
+        {!snap.router.virtualized &&
+          (chassisView === "front" ? (
+            <div className="bk-twin !flex min-h-[84px] w-full items-center [container-type:inline-size] [&_.bk-front]:!min-h-[84px] [&_.bk-front]:w-full [&_.bk-front]:!pb-0 [&_.bk-front_button]:rounded-[var(--u5-r-ctrl)] [&_.bk-front_button]:px-1 [&_.bk-front_button]:py-1.5 [&_.bk-front_button]:transition [&_.bk-front_button:hover]:bg-[var(--u5-hover)]">
+              <FrontPorts
+                active={selectedFrontPort}
+                select={setSelectedFrontPort}
+                io={snap.router.hardwareIo}
+                artPrefix="hw-front"
+              />
+            </div>
+          ) : (
+            <div className="grid min-h-[84px] w-full grid-cols-6 items-center gap-1.5 lg:hidden" role="group" aria-label={tr("背面 6 口 2.5G 物理网口")}>
+              {ports.map((p) => {
+                const isSelected = activePort?.id === p.id;
+                const up = p.status !== "down";
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onSelectPort(p.id)}
+                    aria-pressed={isSelected}
+                    className={`flex h-[74px] flex-col items-center justify-center gap-1 rounded-[var(--u5-r-ctrl)] px-1 py-1.5 text-center transition ${
+                      isSelected ? "bg-[var(--u5-selected)]" : "bg-transparent hover:bg-[var(--u5-hover)]"
                     }`}
                   >
-                    {p.id}
-                  </span>
-                  <PortSocketSvg up={up} speedMbps={p.speedMbps} selected={isSelected} />
-                  <span
-                    className={`u5-mono text-[length:var(--u5-fs-xs)] font-medium leading-none ${
-                      up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
-                    }`}
-                  >
-                    {p.status === "up-2.5g" ? "2.5G" : p.status === "up-1g" ? "1G" : tr("未连接##网口")}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+                    <span
+                      className={`u5-mono text-[length:var(--u5-fs-xs)] font-semibold uppercase leading-none ${
+                        isSelected ? "text-[var(--u5-blue)]" : up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
+                      }`}
+                    >
+                      {p.id}
+                    </span>
+                    <PortSocketSvg up={up} speedMbps={p.speedMbps} selected={isSelected} />
+                    <span
+                      className={`u5-mono text-[length:var(--u5-fs-xs)] font-medium leading-none ${
+                        up ? "text-[var(--u5-ink)]" : "text-[var(--u5-ink-3)]"
+                      }`}
+                    >
+                      {p.status === "up-2.5g" ? "2.5G" : p.status === "up-1g" ? "1G" : tr("未连接##网口")}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
 
         <div className="flex min-h-[42px] items-center border-t border-[var(--u5-hairline)] pt-2.5">
-          {chassisView === "front" ? (
+          {!snap.router.virtualized && chassisView === "front" ? (
             <div className="bk-twin !block w-full [&_.bk-inspector]:!border-t-0 [&_.bk-inspector]:!pt-0">
               <FrontInspector id={selectedFrontPort} io={snap.router.hardwareIo} />
             </div>
@@ -170,7 +181,15 @@ export function HardwarePortsSection({
                         activePort.status !== "down" ? "text-[var(--u5-ink-2)]" : "text-[var(--u5-ink-3)]"
                       }`}
                     >
-                      {activePort.status === "up-2.5g" ? "2.5 GbE" : activePort.status === "up-1g" ? "GbE" : tr("未连接")}
+                      {activePort.status === "down"
+                        ? tr("未连接")
+                        : activePort.virtual
+                          ? activePort.singleArm
+                            ? "VirtIO WAN+LAN"
+                            : "VirtIO"
+                          : activePort.status === "up-2.5g"
+                            ? "2.5 GbE"
+                            : "GbE"}
                     </div>
                   </div>
                 </div>
@@ -257,8 +276,16 @@ export function PortLinkTableSection({
     <>
       {compact && (
         <section className="u5-m-card divide-y divide-[var(--u5-hairline)]">
-          <InsetKeyValueRow label={tr("网关 IP")} value={snap.router.gatewayIp || "—"} copyValue={snap.router.gatewayIp} />
-          <InsetKeyValueRow label={tr("外网 IP")} value={snap.router.wanIp || "—"} copyValue={snap.router.wanIp || undefined} />
+          <InsetKeyValueRow
+            label={snap.router.wanSingleArm ? tr("单臂网关 IP") : tr("网关 IP")}
+            value={snap.router.gatewayIp || "—"}
+            copyValue={snap.router.gatewayIp}
+          />
+          <InsetKeyValueRow
+            label={snap.router.wanSingleArm ? tr("公网出口 IP") : tr("外网 IP")}
+            value={(snap.router.wanSingleArm ? snap.router.wanPublicIp : snap.router.wanIp) || "—"}
+            copyValue={(snap.router.wanSingleArm ? snap.router.wanPublicIp : snap.router.wanIp) || undefined}
+          />
           <InsetKeyValueRow label={tr("系统版本")} value={snap.router.osVersion || "—"} />
           <InsetKeyValueRow label={tr("运行时间")} value={fmtUptimeZh(snap.router.uptimeSec)} />
           <InsetKeyValueRow
@@ -284,7 +311,9 @@ export function PortLinkTableSection({
 
       <section className="hidden lg:block [container-type:inline-size]">
         <div className="mb-2 flex items-center justify-between">
-          <span className="u5-sec-title">{tr("物理网口链路详情")}</span>
+          <span className="u5-sec-title">
+            {snap.router.virtualized ? tr("虚拟网口链路详情") : tr("物理网口链路详情")}
+          </span>
           <span className="u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">
             {tr("{0}/{1} 口在线", ports.filter((p) => p.status.startsWith("up")).length, ports.length)}
           </span>
@@ -309,20 +338,24 @@ export function PortLinkTableSection({
                 <td className="u5-mono font-semibold uppercase">{p.id}</td>
                 <td className="w-full">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-medium text-[var(--u5-ink)]">{p.role}</span>
+                    <span className="font-medium text-[var(--u5-ink)]">
+                      {p.singleArm ? "WAN+LAN" : p.role}
+                    </span>
                     <PortPeerIcon port={p} size={20} />
                     <span className="w-0 flex-1 truncate text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]" title={portPeerName(p)}>
-                      {portPeerName(p) || tr("未接入")}
+                      {p.singleArm ? tr("单臂复用") : portPeerName(p) || tr("未接入")}
                     </span>
                   </div>
                 </td>
                 <td className="u5-mono">
-                  {p.status === "up-2.5g" ? (
-                    <span className="font-medium text-[var(--u5-ink)]">2.5G Full</span>
-                  ) : p.status === "up-1g" ? (
-                    <span className="text-[var(--u5-ink)]">1G Full</span>
-                  ) : (
+                  {p.status === "down" ? (
                     <span className="text-[var(--u5-ink-3)]">{tr("未连接")}</span>
+                  ) : p.virtual ? (
+                    <span className="font-medium text-[var(--u5-ink)]">VirtIO</span>
+                  ) : p.status === "up-2.5g" ? (
+                    <span className="font-medium text-[var(--u5-ink)]">2.5G Full</span>
+                  ) : (
+                    <span className="text-[var(--u5-ink)]">1G Full</span>
                   )}
                 </td>
                 <td className="u5-mono text-right [&>span]:inline-block [&>span]:min-w-[4.5em]">

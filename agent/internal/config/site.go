@@ -87,6 +87,10 @@ type SiteConfig struct {
 	Autopilot       AutopilotConfig          `json:"autopilot,omitempty"`
 	SpeedTest       SpeedTestConfig          `json:"speedTest,omitempty"`
 	ProxyView       ProxyViewConfig          `json:"proxyView,omitempty"`
+	LANDiscovery    LANDiscoveryConfig       `json:"lanDiscovery,omitempty"`
+	KnownHosts      []KnownHost              `json:"knownHosts,omitempty"`
+	PublicIP        PublicIPConfig           `json:"publicIp,omitempty"`
+	TailscaleRouters []TailscaleRouter       `json:"tailscaleRouters,omitempty"`
 
 	// Fail-closed corruption markers populated when site.json exists on disk
 	// but fails to read or parse. Never serialized.
@@ -100,6 +104,8 @@ type SiteConfig struct {
 	privateDomSet  map[string]bool
 	apByMAC        map[string]APNode
 	infraMACSet    map[string]bool
+	knownHostByMAC map[string]KnownHost
+	knownHostByIP  map[string]KnownHost
 	roomOrderByID  map[string]int
 	roomKeysSorted []string
 }
@@ -271,6 +277,7 @@ func (s *SiteConfig) normalize() {
 		}
 	}
 	s.normalizeStorage()
+	s.normalizeSingleArm()
 	// Longer keys match before shorter substrings (e.g. "master-bath" before "master").
 	sort.Slice(s.roomKeysSorted, func(i, j int) bool {
 		if len(s.roomKeysSorted[i]) != len(s.roomKeysSorted[j]) {

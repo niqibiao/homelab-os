@@ -15,6 +15,7 @@ import (
 	"homelab-agent/internal/config"
 	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/guardian"
+	hw "homelab-agent/internal/hardware"
 	"homelab-agent/internal/registry"
 	"homelab-agent/internal/store"
 )
@@ -89,6 +90,7 @@ type agentLifecycle struct {
 	dockerActionClient       *http.Client
 	httpClient               *http.Client
 	kernelVersion, osVersion string
+	platform                 hw.PlatformInfo
 }
 
 // agentSubsystems holds long-lived stores and domain controllers initialized
@@ -113,6 +115,8 @@ type agentSubsystems struct {
 	presence     haPresenceCache
 	auth         *AuthManager
 	services     *registry.Store
+	lanDisc      *gw.LANDiscoverer
+	publicIP     *gw.PublicIPResolver
 }
 
 // agentRateState holds CPU/RAPL/port/WAN rate samples and WAN probe health.
@@ -121,8 +125,8 @@ type agentRateState struct {
 	mu              sync.Mutex
 	prevCPUTotal    uint64
 	prevCPUIdle     uint64
-	prevCoreTotal   [4]uint64
-	prevCoreIdle    [4]uint64
+	prevCoreTotal   []uint64
+	prevCoreIdle    []uint64
 	prevRaplUJ      uint64
 	prevRaplTime    time.Time
 	prevPortSamples map[string]prevPortState
@@ -282,6 +286,8 @@ func NewAgent(cfg Config) *Agent {
 			fan:          NewFanController(cfg.DataDir),
 			auth:         newAuthManager(cfg.DataDir),
 			services:     registry.NewStore(cfg.DataDir),
+			lanDisc:      gw.NewLANDiscoverer(),
+			publicIP:     gw.NewPublicIPResolver(),
 		},
 		rates: agentRateState{
 			prevPortSamples: make(map[string]prevPortState),
@@ -337,6 +343,28 @@ func (a *Agent) initRuntime(cfg Config) {
 	a.sub.autopilot.onEvent = (auditRoutes{a}).auditAutopilot
 	a.loadAliases()
 	a.clients.clientModels = loadClientModels(cfg.DataDir)
+	if a.sub.db != nil {
+		if rows, err := a.sub.db.ListDevices(a.life.ctx, "lan"); err == nil {
+			a.clients.mu.Lock()
+			if a.clients.clientModels == nil {
+				a.clients.clientModels = make(map[string]string)
+			}
+			for _, rec := range rows {
+				mac := strings.ToUpper(strings.TrimSpace(rec.MAC))
+				if mac == "" {
+					continue
+				}
+				if al := strings.TrimSpace(rec.Alias); al != "" && a.clients.aliases[mac] == "" {
+					a.clients.aliases[mac] = al
+				}
+				if mdl := strings.TrimSpace(rec.Model); mdl != "" && a.clients.clientModels[mac] == "" {
+					a.clients.clientModels[mac] = mdl
+				}
+			}
+			a.clients.mu.Unlock()
+		}
+	}
+	a.life.platform = hw.DetectPlatform("/sys", "/proc")
 	a.restoreRates()
 	a.sub.fan.RestorePersisted()
 	(opsBridge{a}).recoverPendingNikkiRollback()
@@ -371,6 +399,11 @@ func (a *Agent) startBackgroundWorkers() {
 	}
 	a.startWorker(a.portSampler)
 	a.startWorker(a.backgroundProber)
+	if a.siteConfig().LANDiscovery.Enabled && a.sub.lanDisc != nil {
+		a.startWorker(func() {
+			a.sub.lanDisc.Run(a.life.ctx, a.siteConfig, a.observeClients)
+		})
+	}
 	a.startWorker(a.wanProber)
 	a.startWorker(a.fanGuardWorker)
 	a.startWorker((gatewayBridge{a}).watchWANAddresses)

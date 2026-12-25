@@ -55,15 +55,40 @@ export function mergeLiveTelemetry(
   const latMs = finiteNum(sys.wanLatencyMs);
 
   const cpu = finiteNum(sys.cpuPct);
-  const cores: [number, number, number, number] | undefined =
+  const cores: number[] | undefined =
     Array.isArray(sys.cpuCores) &&
-    sys.cpuCores.length === 4 &&
+    sys.cpuCores.length > 0 &&
     sys.cpuCores.every((n) => typeof n === "number" && Number.isFinite(n))
-      ? (sys.cpuCores as [number, number, number, number])
+      ? (sys.cpuCores as number[])
       : undefined;
+
+  const virtualized = sys.virtualized === true;
+  const hypervisor = cleanStr(sys.hypervisor) || undefined;
+  const platformModel = cleanStr(sys.platformModel) || undefined;
+  const cpuCount =
+    typeof sys.cpuCount === "number" && Number.isFinite(sys.cpuCount) && sys.cpuCount > 0
+      ? Math.round(sys.cpuCount)
+      : cores?.length;
+  const reportedCpuModel = cleanStr(sys.cpuModel);
+  const model = virtualized
+    ? hypervisor
+      ? `Virtual Gateway (${hypervisor})`
+      : "Virtual Gateway"
+    : base.router.model;
+  const cpuModel = virtualized
+    ? reportedCpuModel
+      ? cpuCount
+        ? `${reportedCpuModel} (${cpuCount} vCPU)`
+        : reportedCpuModel
+      : cpuCount
+        ? `${cpuCount} vCPU`
+        : "Virtual CPU"
+    : reportedCpuModel || base.router.cpuModel;
 
   const wanOnline = sys.wanOnline === true;
   const wanIpStr = typeof sys.wanIp === "string" && sys.wanIp ? sys.wanIp : undefined;
+  const wanPublicIp = typeof sys.wanPublicIp === "string" && sys.wanPublicIp ? sys.wanPublicIp : undefined;
+  const wanSingleArm = sys.wanSingleArm === true;
   const protocol = cleanStr(sys.wanProto);
   const protocolLabel = protocol === "pppoe" ? "PPPoE" : protocol.toUpperCase();
   const uplink = protocolLabel ? `WAN (${protocolLabel})` : "WAN";
@@ -76,6 +101,12 @@ export function mergeLiveTelemetry(
 
   const nextRouterRaw = {
     ...base.router,
+    model,
+    cpuModel,
+    virtualized: virtualized || undefined,
+    hypervisor,
+    platformModel,
+    cpuCount,
     osVersion: (typeof sys.osVersion === "string" && sys.osVersion) || base.router.osVersion,
     kernelVersion:
       typeof sys.kernelVersion === "string" && sys.kernelVersion
@@ -104,6 +135,8 @@ export function mergeLiveTelemetry(
     wan1LatencyMs: latMs,
     carrierHopMs: finiteNum(sys.wanHopMs),
     wanIp: wanIpStr,
+    wanPublicIp,
+    wanSingleArm: wanSingleArm || undefined,
     wanAddress: wanIpStr ? sys.wanAddress : undefined,
     ispName: wanLabel,
     ispDisplay: typeof sys.wanIsp === "string" && sys.wanIsp ? sys.wanIsp : undefined,
@@ -473,10 +506,28 @@ export function mergeLiveTelemetry(
     typeof tailscaleRaw?.version === "string" && tailscaleRaw.version
       ? `v${tailscaleRaw.version.replace(/^v/i, "").split("-")[0]}`
       : "--";
+  const tailscaleMode =
+    tailscaleRaw?.mode === "external" || tailscaleRaw?.mode === "local"
+      ? tailscaleRaw.mode
+      : undefined;
+  const tailscaleRouters = Array.isArray(tailscaleRaw?.routers)
+    ? tailscaleRaw.routers
+        .filter((r) => r && typeof r === "object" && typeof r.name === "string" && typeof r.ip === "string")
+        .map((r) => ({
+          name: r.name,
+          ip: r.ip,
+          tailscaleIp: typeof r.tailscaleIp === "string" && r.tailscaleIp ? r.tailscaleIp : undefined,
+          role: typeof r.role === "string" && r.role ? r.role : undefined,
+          online: Boolean(r.online),
+          latencyMs: finiteNum(r.latencyMs),
+        }))
+    : undefined;
   const nextTailscale = reuseObjectIfEqual(
     base.tailscale,
     {
       online: Boolean(tailscaleRaw?.online),
+      ip: typeof tailscaleRaw?.ip === "string" && tailscaleRaw.ip ? tailscaleRaw.ip : undefined,
+      mode: tailscaleMode,
       version: cleanTailscaleVersion,
       subnet: typeof tailscaleRaw?.subnet === "string" ? tailscaleRaw.subnet : "",
       peersOnline: finiteNum(tailscaleRaw?.peersOnline),
@@ -484,8 +535,9 @@ export function mergeLiveTelemetry(
       relayPeers: finiteNum(tailscaleRaw?.relayPeers),
       rxMbps: finiteNum(tailscaleRaw?.rxMbps),
       txMbps: finiteNum(tailscaleRaw?.txMbps),
+      routers: tailscaleRouters,
     },
-    2,
+    3,
   );
 
   const rawServices = Array.isArray(live?.services) ? live.services : [];

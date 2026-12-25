@@ -102,6 +102,19 @@ func describeUSB(path string, bus int, devPath string) model.USBDevice {
 	return d
 }
 
+func isVirtualUSBNoise(d model.USBDevice) bool {
+	vid := strings.ToLower(strings.TrimSpace(d.VendorID))
+	pid := strings.ToLower(strings.TrimSpace(d.ProductID))
+	name := strings.ToLower(strings.TrimSpace(d.Name))
+	if vid == "0627" && pid == "0001" {
+		return true
+	}
+	if vid == "0627" && d.DeviceClass == "hid" {
+		return true
+	}
+	return strings.Contains(name, "qemu usb tablet")
+}
+
 func (c *IOCollector) usb(out *model.HardwareIOTelemetry, now time.Time, next map[string]diskSample) {
 	base := c.root + "/bus/usb/devices/"
 	entries, err := os.ReadDir(base)
@@ -143,6 +156,9 @@ func (c *IOCollector) usb(out *model.HardwareIOTelemetry, now time.Time, next ma
 			d = describeUSB(path, bus, p)
 		}
 		if d.VendorID == "" && d.ProductID == "" && d.SpeedMbps == 0 {
+			continue
+		}
+		if isVirtualUSBNoise(d) {
 			continue
 		}
 		devices[key] = d

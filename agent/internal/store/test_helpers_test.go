@@ -42,40 +42,6 @@ func (s *Store) SetDeviceRole(ctx context.Context, mac, role string) error {
 	})
 }
 
-func (s *Store) ListDevices(ctx context.Context, kind string) ([]DeviceRecord, error) {
-	if s == nil || s.config == nil || s.config.readDB == nil {
-		return nil, nil
-	}
-	var (
-		rows *sql.Rows
-		err  error
-	)
-	if kind != "" {
-		rows, err = s.config.readDB.QueryContext(ctx, `
-			SELECT mac, kind, alias, model, role, first_seen, last_seen, last_ip, last_uplink, last_ssid, last_band, meta_json, updated_at
-			FROM devices WHERE kind = ? LIMIT 2000
-		`, kind)
-	} else {
-		rows, err = s.config.readDB.QueryContext(ctx, `
-			SELECT mac, kind, alias, model, role, first_seen, last_seen, last_ip, last_uplink, last_ssid, last_band, meta_json, updated_at
-			FROM devices LIMIT 2000
-		`)
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []DeviceRecord
-	for rows.Next() {
-		var d DeviceRecord
-		if err := rows.Scan(&d.MAC, &d.Kind, &d.Alias, &d.Model, &d.Role, &d.FirstSeen, &d.LastSeen, &d.LastIP, &d.LastUplink, &d.LastSSID, &d.LastBand, &d.MetaJSON, &d.UpdatedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, d)
-	}
-	return out, rows.Err()
-}
-
 func (s *Store) LoadDevicePolicies(ctx context.Context) ([]string, error) {
 	if s == nil || s.config == nil || s.config.readDB == nil {
 		return nil, nil

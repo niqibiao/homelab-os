@@ -114,6 +114,20 @@ Off until both lists are filled in. It only switches Mihomo selectors that you n
 - `hosts[]`: one per exit server. `groupName` is a selector holding that server's protocols, `tier` is `core` or `bulk`. Each `protocols[]` entry names the proxy (`nodeName`), a group containing only that proxy (`probeGroup`), and the local listener bound to that group (`port`).
 - `lanes[]`: one per selector to manage. `priorityHosts` lists host groups in order of preference. `allowPublic` permits an entry that is not a managed host, `syncWithCore` follows the `core` lane, and `pinnedHost` keeps the lane on one host once it is there.
 
+### 12. Single-Arm Discovery & External Integrations (`lanDiscovery`, `knownHosts`, `publicIp`, `tailscaleRouters`)
+
+All optional. Used when deploying `homelab-agent` on a non-DHCP single-arm side-router or virtual gateway.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `lanDiscovery.enabled` | `bool` | Enable periodic lightweight neighbor discovery across `lanSubnet` (default `false`). Only hosts with a valid non-zero MAC actually present in the kernel neighbor table (and not `FAILED`/`INCOMPLETE`) are reported online. |
+| `lanDiscovery.intervalSec` | `int` | Sweep interval in seconds (default `180`, clamped to `60..3600`). |
+| `knownHosts[]` | `object[]` | Static hostname hints `{ "mac", "ip", "name", "role" }` merged behind saved device aliases and before `/etc/ethers`, `/etc/hosts`, `dhcp.leases`, and short-timeout PTR lookups. Offline entries are never fabricated as online. |
+| `publicIp.commandPath` | `string` | Optional absolute path to a local executable that prints the real public egress IPv4 on stdout (executed directly without a shell). Must be a regular executable file with no whitespace or `..`. |
+| `publicIp.cacheMinutes` | `int` | Cache TTL for the discovered public IP (default and minimum `15`). Results failing public unicast validation are discarded before ASN/ISP lookup. |
+| `publicIp.timeoutSec` | `int` | Hard timeout in seconds for executing `publicIp.commandPath` (default `12`, clamped to `3..30`). |
+| `tailscaleRouters[]` | `object[]` | External LAN hosts acting as Tailscale subnet routers (`{ "name", "ip", "tailscaleIp", "role", "probePort" }`). When `tailscaled` is not installed locally, the agent probes these LAN hosts (TCP `probePort` or ICMP) and aggregates live availability. |
+
 ---
 
 ## Fail-Closed Semantics
