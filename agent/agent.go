@@ -118,6 +118,7 @@ type agentSubsystems struct {
 	services     *registry.Store
 	lanDisc      *gw.LANDiscoverer
 	publicIP     *gw.PublicIPResolver
+	opticalModem *gw.OpticalModemProber
 }
 
 // agentRateState holds CPU/RAPL/port/WAN rate samples and WAN probe health.
@@ -290,6 +291,7 @@ func NewAgent(cfg Config) *Agent {
 			services:     registry.NewStore(cfg.DataDir),
 			lanDisc:      gw.NewLANDiscoverer(),
 			publicIP:     gw.NewPublicIPResolver(),
+			opticalModem: gw.NewOpticalModemProber(),
 		},
 		rates: agentRateState{
 			prevPortSamples: make(map[string]prevPortState),

@@ -35,12 +35,25 @@ export interface CascadeGraphResult {
   canvasH: number;
 }
 
+export interface CascadeOpticalModemModel {
+  id: string;
+  name: string;
+  model?: string;
+  ip?: string;
+  mac?: string;
+  uplinkLabel?: string;
+  downlinkPortLabel?: string;
+  online: boolean;
+  probeStatus?: string;
+  latencyMs?: number;
+}
+
 export interface CascadeMemberModel {
   id: string;
   title: string;
   ip?: string;
   linkTag?: string;
-  kind: "isp" | "gateway" | "ap" | "mesh" | "switch" | "hypervisor" | DeviceKind;
+  kind: "isp" | "modem" | "gateway" | "ap" | "mesh" | "switch" | "hypervisor" | DeviceKind;
   roleBadge?: string;
   featured?: boolean;
   rxMbps?: number;
@@ -66,6 +79,7 @@ export interface CascadeVHostModel {
 export interface CascadeSwitchModel {
   id: string;
   name: string;
+  model?: string;
   ip?: string;
   mac?: string;
   uplink: string;
@@ -79,8 +93,10 @@ export interface CascadeSwitchModel {
 }
 
 export interface CascadePartition {
+  opticalModem?: CascadeOpticalModemModel;
   primaryRouterId: string;
   primaryRouterTitle: string;
+  primaryRouterModel?: string;
   primaryRouterSubtitle?: string;
   primaryRouterIp?: string;
   primaryRouterOnline: boolean;
@@ -95,23 +111,25 @@ export interface CascadePartition {
   totalOnlineInView: number;
 }
 
-const POD_CARD_W = 246;
+const POD_CARD_W = 222;
 const POD_CARD_H = 66;
-const POD_COL_GAP = 8;
+const POD_COL_GAP = 6;
 const POD_ROW_GAP = 8;
-const POD_PAD_X = 10;
+const POD_PAD_X = 8;
 const POD_HEADER_H = 38;
 const POD_HV_HEADER_H = 44;
 const POD_PAD_BOTTOM = 10;
-const POD_COLLAPSED_W = 264;
+const POD_COLLAPSED_W = 244;
 const POD_COLLAPSED_H = 44;
 
-const WAN_W = 144;
-const WAN_H = 106;
-const ROUTER_W = 166;
-const ROUTER_H = 114;
-const SWITCH_W = 152;
-const SWITCH_H = 108;
+const WAN_W = 122;
+const WAN_H = 110;
+const MODEM_W = 144;
+const MODEM_H = 122;
+const ROUTER_W = 150;
+const ROUTER_H = 122;
+const SWITCH_W = 144;
+const SWITCH_H = 122;
 
 function normMac(v?: string): string {
   return (v || "").trim().toUpperCase();
@@ -302,9 +320,24 @@ export function partitionCascadeTopology(
   const prClient = pr ? snap.clients.find((c) => matchesClient(c, pr.mac, pr.ip)) : undefined;
   const primaryRouterId = pr?.id || primaryAp?.id || "primary-router";
   const primaryRouterTitle = pr?.name || primaryAp?.name || resolveGatewayTitle(snap.router);
+  const primaryRouterModel = pr?.model || primaryAp?.model || undefined;
   const primaryRouterIp = pr?.ip || primaryAp?.ip || snap.router.gatewayIp;
   const primaryRouterSubtitle = makeRouterSubtitle(primaryRouterIp, primaryAp, pr?.channel5g, pr?.channel24g);
   const primaryRouterOnline = pr ? pr.online || Boolean(primaryAp?.online) : Boolean(primaryAp?.online ?? true);
+  const opticalModem: CascadeOpticalModemModel | undefined = layout.opticalModem
+    ? {
+        id: layout.opticalModem.id || "optical-modem",
+        name: layout.opticalModem.name || tr("桥接光猫"),
+        model: layout.opticalModem.model || undefined,
+        ip: layout.opticalModem.ip || undefined,
+        mac: layout.opticalModem.mac || undefined,
+        uplinkLabel: layout.opticalModem.uplinkLabel || undefined,
+        downlinkPortLabel: layout.opticalModem.downlinkPortLabel || undefined,
+        online: layout.opticalModem.online === true,
+        probeStatus: layout.opticalModem.probeStatus || undefined,
+        latencyMs: layout.opticalModem.latencyMs,
+      }
+    : undefined;
 
   const orderedSwCfg = orderSwitches(layout.switches ?? [], primaryRouterId);
   const swIds = new Set(orderedSwCfg.map((s) => s.id));
@@ -374,6 +407,7 @@ export function partitionCascadeTopology(
     return {
       id: sw.id,
       name: sw.name || swClient?.alias || swClient?.name || sw.id,
+      model: sw.model || swClient?.model || undefined,
       ip: sw.ip || swClient?.ip || undefined,
       mac: sw.mac || swClient?.mac || undefined,
       uplink: sw.uplink || primaryRouterId,
@@ -420,8 +454,10 @@ export function partitionCascadeTopology(
   });
 
   return {
+    opticalModem,
     primaryRouterId,
     primaryRouterTitle,
+    primaryRouterModel,
     primaryRouterSubtitle,
     primaryRouterIp,
     primaryRouterOnline,
@@ -613,18 +649,23 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
   const pods: TopoClusterPod[] = [];
   const spotEdges: TopoEdge[] = [];
 
-  const padX = 24;
+  const padX = 16;
   const padY = 24;
   const podGapY = 12;
   const tierGapY = 24;
 
   const wanX = padX + WAN_W / 2;
-  const routerX = wanX + WAN_W / 2 + 28 + ROUTER_W / 2;
-  const switchStartX = routerX + ROUTER_W / 2 + 48;
-  const switchStepX = SWITCH_W + 30;
+  const om = part.opticalModem;
+  const modemX = om ? wanX + WAN_W / 2 + (om.uplinkLabel ? 56 : 16) + MODEM_W / 2 : 0;
+  const routerX = om
+    ? modemX + MODEM_W / 2 + (om.downlinkPortLabel ? 78 : 20) + ROUTER_W / 2
+    : wanX + WAN_W / 2 + 24 + ROUTER_W / 2;
+  const switchGap = 16;
+  const switchStartX = routerX + ROUTER_W / 2 + 24;
+  const switchStepX = SWITCH_W + switchGap;
   const switchCount = part.switches.length;
-  const switchSpanW = switchCount > 0 ? switchCount * SWITCH_W + (switchCount - 1) * 30 : 0;
-  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 38 : routerX + ROUTER_W / 2 + 48;
+  const switchSpanW = switchCount > 0 ? switchCount * SWITCH_W + (switchCount - 1) * switchGap : 0;
+  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 22 : routerX + ROUTER_W / 2 + 34;
 
   // Upper tier: wired clients + virtualization host pods attached to switches.
   let upperY = padY;
@@ -779,6 +820,22 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
     txMbps: totalUp,
     online: snap.wanOnline,
   };
+  const modemNode: TopoNode | null = om
+    ? {
+        id: om.id,
+        x: modemX,
+        y: rootY,
+        cardW: MODEM_W,
+        cardH: MODEM_H,
+        title: om.name,
+        model: om.model,
+        subtitle: om.ip,
+        kind: "modem",
+        rxMbps: totalDown,
+        txMbps: totalUp,
+        online: om.online,
+      }
+    : null;
   const routerNode: TopoNode = {
     id: part.primaryRouterId,
     x: routerX,
@@ -786,6 +843,7 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
     cardW: ROUTER_W,
     cardH: ROUTER_H,
     title: part.primaryRouterTitle,
+    model: part.primaryRouterModel,
     subtitle: part.primaryRouterSubtitle,
     kind: "ap",
     rxMbps: totalDown,
@@ -795,21 +853,50 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
     collapsibleKey: "gateway",
     collapsedCount: part.totalOnlineInView,
   };
-  nodes.unshift(wanNode, routerNode);
+  nodes.unshift(...(modemNode ? [wanNode, modemNode, routerNode] : [wanNode, routerNode]));
 
-  const eWanRouter: TopoEdge = {
-    id: "e-isp-primary",
-    from: "isp",
-    to: part.primaryRouterId,
-    x1: wanX + WAN_W / 2,
-    y1: rootY,
-    x2: routerX - ROUTER_W / 2,
-    y2: rootY,
-    rxMbps: totalDown,
-    txMbps: totalUp,
-  };
-  edges.push(eWanRouter);
-  spotEdges.push(eWanRouter);
+  if (modemNode && om) {
+    const eWanModem: TopoEdge = {
+      id: "e-isp-modem",
+      from: "isp",
+      to: modemNode.id,
+      x1: wanX + WAN_W / 2,
+      y1: rootY,
+      x2: modemX - MODEM_W / 2,
+      y2: rootY,
+      rxMbps: totalDown,
+      txMbps: totalUp,
+      label: om.uplinkLabel,
+    };
+    const eModemRouter: TopoEdge = {
+      id: "e-modem-primary",
+      from: modemNode.id,
+      to: part.primaryRouterId,
+      x1: modemX + MODEM_W / 2,
+      y1: rootY,
+      x2: routerX - ROUTER_W / 2,
+      y2: rootY,
+      rxMbps: totalDown,
+      txMbps: totalUp,
+      label: om.downlinkPortLabel,
+    };
+    edges.push(eWanModem, eModemRouter);
+    spotEdges.push(eWanModem, eModemRouter);
+  } else {
+    const eWanRouter: TopoEdge = {
+      id: "e-isp-primary",
+      from: "isp",
+      to: part.primaryRouterId,
+      x1: wanX + WAN_W / 2,
+      y1: rootY,
+      x2: routerX - ROUTER_W / 2,
+      y2: rootY,
+      rxMbps: totalDown,
+      txMbps: totalUp,
+    };
+    edges.push(eWanRouter);
+    spotEdges.push(eWanRouter);
+  }
 
   if (!collapsed.gateway) {
     const swNodeById = new Map<string, TopoNode>();
@@ -822,6 +909,7 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
         cardW: SWITCH_W,
         cardH: SWITCH_H,
         title: sw.name,
+        model: sw.model,
         subtitle: sw.ip,
         portLabel: sw.uplinkPortLabel,
         kind: "switch",
@@ -934,10 +1022,13 @@ export function buildCascadeVerticalGraph(input: BuildGraphInput): CascadeGraphR
   const gapY = 16;
 
   // Measure left column (wired switch cascade + hosts) and right column (direct + wireless).
+  const om = part.opticalModem;
+  const modemY = om ? padY + WAN_H + 34 + MODEM_H / 2 : 0;
+  const routerY = om ? padY + WAN_H + 34 + MODEM_H + 38 + ROUTER_H / 2 : padY + WAN_H + 34 + ROUTER_H / 2;
   const leftPods: Array<{ sourceId: string; pod: TopoClusterPod }> = [];
   const rightPods: TopoClusterPod[] = [];
 
-  let leftY = padY + WAN_H + 34 + ROUTER_H + 46;
+  let leftY = routerY + ROUTER_H / 2 + 46;
   const swStartY = leftY;
   const swNodes: TopoNode[] = [];
   let leftColW = SWITCH_W;
@@ -953,6 +1044,7 @@ export function buildCascadeVerticalGraph(input: BuildGraphInput): CascadeGraphR
         cardW: SWITCH_W,
         cardH: SWITCH_H,
         title: sw.name,
+        model: sw.model,
         subtitle: sw.ip,
         portLabel: sw.uplinkPortLabel,
         kind: "switch",
@@ -1003,7 +1095,22 @@ export function buildCascadeVerticalGraph(input: BuildGraphInput): CascadeGraphR
     txMbps: snap.router.wan1UpMbps,
     online: snap.wanOnline,
   };
-  const routerY = padY + WAN_H + 34 + ROUTER_H / 2;
+  const modemNode: TopoNode | null = om
+    ? {
+        id: om.id,
+        x: center,
+        y: modemY,
+        cardW: MODEM_W,
+        cardH: MODEM_H,
+        title: om.name,
+        model: om.model,
+        subtitle: om.ip,
+        kind: "modem",
+        rxMbps: snap.router.wan1DownMbps,
+        txMbps: snap.router.wan1UpMbps,
+        online: om.online,
+      }
+    : null;
   const routerNode: TopoNode = {
     id: part.primaryRouterId,
     x: center,
@@ -1011,6 +1118,7 @@ export function buildCascadeVerticalGraph(input: BuildGraphInput): CascadeGraphR
     cardW: ROUTER_W,
     cardH: ROUTER_H,
     title: part.primaryRouterTitle,
+    model: part.primaryRouterModel,
     subtitle: part.primaryRouterSubtitle,
     kind: "ap",
     rxMbps: snap.router.wan1DownMbps,
@@ -1020,20 +1128,49 @@ export function buildCascadeVerticalGraph(input: BuildGraphInput): CascadeGraphR
     collapsibleKey: "gateway",
     collapsedCount: part.totalOnlineInView,
   };
-  nodes.push(wanNode, routerNode);
-  const eWan: TopoEdge = {
-    id: "e-isp-primary",
-    from: "isp",
-    to: part.primaryRouterId,
-    x1: center,
-    y1: wanNode.y + WAN_H / 2,
-    x2: center,
-    y2: routerY - ROUTER_H / 2,
-    rxMbps: snap.router.wan1DownMbps,
-    txMbps: snap.router.wan1UpMbps,
-  };
-  edges.push(eWan);
-  spotEdges.push(eWan);
+  nodes.push(...(modemNode ? [wanNode, modemNode, routerNode] : [wanNode, routerNode]));
+  if (modemNode && om) {
+    const eWanModem: TopoEdge = {
+      id: "e-isp-modem",
+      from: "isp",
+      to: modemNode.id,
+      x1: center,
+      y1: wanNode.y + WAN_H / 2,
+      x2: center,
+      y2: modemY - MODEM_H / 2,
+      rxMbps: snap.router.wan1DownMbps,
+      txMbps: snap.router.wan1UpMbps,
+      label: om.uplinkLabel,
+    };
+    const eModemRouter: TopoEdge = {
+      id: "e-modem-primary",
+      from: modemNode.id,
+      to: part.primaryRouterId,
+      x1: center,
+      y1: modemY + MODEM_H / 2,
+      x2: center,
+      y2: routerY - ROUTER_H / 2,
+      rxMbps: snap.router.wan1DownMbps,
+      txMbps: snap.router.wan1UpMbps,
+      label: om.downlinkPortLabel,
+    };
+    edges.push(eWanModem, eModemRouter);
+    spotEdges.push(eWanModem, eModemRouter);
+  } else {
+    const eWan: TopoEdge = {
+      id: "e-isp-primary",
+      from: "isp",
+      to: part.primaryRouterId,
+      x1: center,
+      y1: wanNode.y + WAN_H / 2,
+      x2: center,
+      y2: routerY - ROUTER_H / 2,
+      rxMbps: snap.router.wan1DownMbps,
+      txMbps: snap.router.wan1UpMbps,
+    };
+    edges.push(eWan);
+    spotEdges.push(eWan);
+  }
 
   if (!collapsed.gateway) {
     const swCenterX = leftColX + leftColW / 2;

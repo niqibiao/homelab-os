@@ -4,6 +4,7 @@ import type { DeviceKind, EthernetPort } from "../types/network";
 
 export type GlyphKind =
   | "isp"
+  | "modem"
   | "gateway"
   | "ap"
   | "mesh"
@@ -218,6 +219,45 @@ export function HardwareGlyph({
             </defs>
             <path fill="url(#hgCtRibbon)" d="M90 31C56 40 20 68 20 96C20 120 52 134 98 128C152 121 236 90 236 47C236 25 210 14 172 15C192 24 202 36 196 50C188 70 140 94 96 97C68 99 54 90 56 76C58 61 73 46 92 38L90 31Z" />
             <path fill="url(#hgCtMain)" d="M164 47C158 26 144 16 128 17C108 18 92 42 86 82C80 124 84 174 96 204C106 226 128 232 148 218C164 206 174 182 178 148L158 146C153 172 145 188 135 191C124 194 118 180 116 154C114 125 117 85 124 62C129 45 137 39 144 43C149 46 152 51 155 55L164 47Z" />
+          </svg>
+        );
+
+      case "modem":
+        return (
+          <svg viewBox="0 0 56 44" className="h-10 w-12 drop-shadow-[0_3px_5px_rgba(15,23,42,0.18)]" aria-label={tr("桥接光猫")}>
+            <defs>
+              <linearGradient id="hgModemShell" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#f8fafc" />
+                <stop offset="60%" stopColor="#e2e8f0" />
+                <stop offset="100%" stopColor="#cbd5e1" />
+              </linearGradient>
+              <linearGradient id="hgModemBezel" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#1e293b" />
+                <stop offset="100%" stopColor="#0f172a" />
+              </linearGradient>
+            </defs>
+            {/* Top angled deck of FTTH/GPON optical bridge modem */}
+            <path d="M9 12 H45 L50 18 H4 Z" fill="url(#hgModemShell)" stroke="#94a3b8" strokeWidth="0.7" strokeLinejoin="round" />
+            <line x1="14" y1="15" x2="26" y2="15" stroke="#cbd5e1" strokeWidth="0.9" strokeLinecap="round" />
+            <line x1="29" y1="15" x2="36" y2="15" stroke="#cbd5e1" strokeWidth="0.9" strokeLinecap="round" />
+            {/* Front white chassis */}
+            <rect x="4" y="18" width="46" height="14" rx="2.4" fill="url(#hgModemShell)" stroke="#94a3b8" strokeWidth="0.8" />
+            {/* Recessed dark LED window */}
+            <rect x="8.5" y="21.5" width="32" height="7" rx="1.6" fill="url(#hgModemBezel)" stroke="#475569" strokeWidth="0.5" />
+            {/* Power / PON / LOS / LAN status LEDs */}
+            <circle cx="13.5" cy="25" r="1.35" fill="#22c55e" />
+            <circle cx="19.5" cy="25" r="1.35" fill="#22c55e" />
+            <circle cx="25.5" cy="25" r="1.15" fill="#475569" />
+            <circle cx="31.5" cy="25" r="1.35" fill="#38bdf8" />
+            <circle cx="37" cy="25" r="1.15" fill="#38bdf8" opacity="0.65" />
+            {/* Distinctive green SC/APC fiber port block on right side */}
+            <rect x="43" y="21.2" width="4.8" height="7.6" rx="0.9" fill="#15803d" stroke="#22c55e" strokeWidth="0.65" />
+            <rect x="44.3" y="23.2" width="2.2" height="3.6" rx="0.4" fill="#dcfce7" />
+            {/* Side optical fiber tail cue */}
+            <path d="M50 25 H53.5" stroke="#22c55e" strokeWidth="1.2" strokeLinecap="round" />
+            {/* Subtle base shadow feet */}
+            <rect x="9" y="32" width="7" height="1.8" rx="0.9" fill="#64748b" opacity="0.7" />
+            <rect x="38" y="32" width="7" height="1.8" rx="0.9" fill="#64748b" opacity="0.7" />
           </svg>
         );
 

@@ -40,6 +40,25 @@ function sanitizeTopologyLayout(raw: unknown): TopologyLayout | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const obj = raw as Record<string, unknown>;
   const out: TopologyLayout = {};
+  if (obj.opticalModem && typeof obj.opticalModem === "object" && !Array.isArray(obj.opticalModem)) {
+    const om = obj.opticalModem as Record<string, unknown>;
+    const id = cleanStr(om.id);
+    if (id) {
+      out.opticalModem = {
+        id,
+        name: cleanStr(om.name) || undefined,
+        model: cleanStr(om.model) || undefined,
+        ip: cleanStr(om.ip) || undefined,
+        mac: cleanStr(om.mac) || undefined,
+        probePort: finiteNum(om.probePort),
+        uplinkLabel: cleanStr(om.uplinkLabel) || undefined,
+        downlinkPortLabel: cleanStr(om.downlinkPortLabel) || undefined,
+        online: om.online === true,
+        probeStatus: cleanStr(om.probeStatus) || undefined,
+        latencyMs: finiteNum(om.latencyMs),
+      };
+    }
+  }
   if (obj.primaryRouter && typeof obj.primaryRouter === "object" && !Array.isArray(obj.primaryRouter)) {
     const pr = obj.primaryRouter as Record<string, unknown>;
     const id = cleanStr(pr.id);
@@ -123,7 +142,7 @@ function sanitizeTopologyLayout(raw: unknown): TopologyLayout | undefined {
   }
   const defaultWiredUplink = cleanStr(obj.defaultWiredUplink);
   if (defaultWiredUplink) out.defaultWiredUplink = defaultWiredUplink;
-  if (!out.primaryRouter && !out.switches && !out.virtualizationHosts && !out.wiredAttachments && !out.defaultWiredUplink) {
+  if (!out.opticalModem && !out.primaryRouter && !out.switches && !out.virtualizationHosts && !out.wiredAttachments && !out.defaultWiredUplink) {
     return undefined;
   }
   return out;

@@ -4,6 +4,27 @@ import (
 	"strings"
 )
 
+// TopologyOpticalModem declares an optional upstream bridge or optical modem
+// placed between Internet (WAN) and primaryRouter.
+type TopologyOpticalModem struct {
+	ID                string `json:"id,omitempty"`
+	Name              string `json:"name,omitempty"`
+	Model             string `json:"model,omitempty"`
+	IP                string `json:"ip,omitempty"`
+	MAC               string `json:"mac,omitempty"`
+	ProbePort         int    `json:"probePort,omitempty"`
+	UplinkLabel       string `json:"uplinkLabel,omitempty"`
+	DownlinkPortLabel string `json:"downlinkPortLabel,omitempty"`
+}
+
+// EffectiveProbePort returns the configured TCP probe port if in 1..65535, otherwise default 80.
+func (m *TopologyOpticalModem) EffectiveProbePort() int {
+	if m != nil && m.ProbePort >= 1 && m.ProbePort <= 65535 {
+		return m.ProbePort
+	}
+	return 80
+}
+
 // TopologyPrimaryRouter declares the physical upstream router when the console
 // runs on a virtualized or single-arm side gateway downstream of it.
 type TopologyPrimaryRouter struct {
@@ -62,6 +83,7 @@ type TopologyWiredAttachment struct {
 // TopologyLayoutConfig describes an optional physical cascade topology for sites
 // with an upstream primary router, cascaded switches, hypervisors, or pinned wired ports.
 type TopologyLayoutConfig struct {
+	OpticalModem        *TopologyOpticalModem        `json:"opticalModem,omitempty"`
 	PrimaryRouter       *TopologyPrimaryRouter       `json:"primaryRouter,omitempty"`
 	Switches            []TopologySwitch             `json:"switches,omitempty"`
 	VirtualizationHosts []TopologyVirtualizationHost `json:"virtualizationHosts,omitempty"`
@@ -69,11 +91,71 @@ type TopologyLayoutConfig struct {
 	DefaultWiredUplink  string                       `json:"defaultWiredUplink,omitempty"`
 }
 
+func normalizeTopologyOpticalModem(om *TopologyOpticalModem, fallbackIP string, infraMACSet map[string]bool) *TopologyOpticalModem {
+	if om == nil {
+		return nil
+	}
+	om.ID = strings.TrimSpace(om.ID)
+	om.Name = strings.TrimSpace(om.Name)
+	om.Model = strings.TrimSpace(om.Model)
+	om.IP = canonicalAddrString(om.IP)
+	om.MAC = normalizeMAC(om.MAC)
+	om.UplinkLabel = strings.TrimSpace(om.UplinkLabel)
+	om.DownlinkPortLabel = strings.TrimSpace(om.DownlinkPortLabel)
+	if om.ProbePort < 0 || om.ProbePort > 65535 {
+		om.ProbePort = 0
+	}
+	if om.IP == "" && fallbackIP != "" && (om.Name != "" || om.Model != "" || om.MAC != "") {
+		om.IP = canonicalAddrString(fallbackIP)
+	}
+	if om.Name == "" && om.Model == "" && om.IP == "" && om.MAC == "" {
+		return nil
+	}
+	if om.ID == "" {
+		om.ID = "optical-modem"
+	}
+	if om.MAC != "" {
+		infraMACSet[om.MAC] = true
+	}
+	return om
+}
+
+// LookupTopologyModel returns the explicit model declared in topologyLayout for a MAC address.
+func (s *SiteConfig) LookupTopologyModel(mac string) string {
+	if s == nil || s.TopologyLayout == nil {
+		return ""
+	}
+	norm := normalizeMAC(mac)
+	if norm == "" {
+		return ""
+	}
+	tl := s.TopologyLayout
+	if om := tl.OpticalModem; om != nil && om.MAC == norm && om.Model != "" {
+		return om.Model
+	}
+	if pr := tl.PrimaryRouter; pr != nil && pr.MAC == norm && pr.Model != "" {
+		return pr.Model
+	}
+	for _, sw := range tl.Switches {
+		if sw.MAC == norm && sw.Model != "" {
+			return sw.Model
+		}
+	}
+	for _, vh := range tl.VirtualizationHosts {
+		if vh.MAC == norm && vh.Model != "" {
+			return vh.Model
+		}
+	}
+	return ""
+}
+
 func (s *SiteConfig) normalizeTopologyLayout() {
 	tl := s.TopologyLayout
 	if tl == nil {
 		return
 	}
+
+	tl.OpticalModem = normalizeTopologyOpticalModem(tl.OpticalModem, s.ModemIP, s.infraMACSet)
 
 	if pr := tl.PrimaryRouter; pr != nil {
 		pr.ID = strings.TrimSpace(pr.ID)
@@ -199,7 +281,8 @@ func (s *SiteConfig) normalizeTopologyLayout() {
 	}
 
 	tl.DefaultWiredUplink = strings.TrimSpace(tl.DefaultWiredUplink)
-	if tl.PrimaryRouter == nil &&
+	if tl.OpticalModem == nil &&
+		tl.PrimaryRouter == nil &&
 		len(tl.Switches) == 0 &&
 		len(tl.VirtualizationHosts) == 0 &&
 		len(tl.WiredAttachments) == 0 &&

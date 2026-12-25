@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"homelab-agent/internal/config"
+	gw "homelab-agent/internal/gateway"
 	"homelab-agent/internal/model"
 )
 
@@ -56,6 +57,38 @@ func matchTopologyAP(
 		}
 	}
 	return nil
+}
+
+func projectOpticalModem(
+	om *config.TopologyOpticalModem,
+	probe *gw.OpticalModemProbeResult,
+) *model.TopologyOpticalModemTelemetry {
+	if om == nil {
+		return nil
+	}
+	node := &model.TopologyOpticalModemTelemetry{
+		ID:                om.ID,
+		Name:              om.Name,
+		Model:             om.Model,
+		IP:                om.IP,
+		MAC:               om.MAC,
+		ProbePort:         om.EffectiveProbePort(),
+		UplinkLabel:       om.UplinkLabel,
+		DownlinkPortLabel: om.DownlinkPortLabel,
+		Online:            false,
+		ProbeStatus:       "unconfigured",
+	}
+	if om.IP != "" {
+		node.ProbeStatus = "pending"
+	}
+	if probe != nil {
+		node.Online = probe.Online
+		if probe.ProbeStatus != "" {
+			node.ProbeStatus = probe.ProbeStatus
+		}
+		node.LatencyMs = probe.LatencyMs
+	}
+	return node
 }
 
 func projectPrimaryRouter(
@@ -117,8 +150,12 @@ func projectTopologySwitches(
 		}
 		if matched != nil {
 			item.Name = firstNonEmptyStr(matched.Alias, item.Name, matched.Hostname)
-			item.Model = firstNonEmptyStr(item.Model, matched.Model)
-			item.IP = firstNonEmptyStr(item.IP, matched.IP)
+			item.Model = firstNonEmptyStr(sw.Model, matched.Model)
+			if sw.MAC != "" && matched.Online && strings.TrimSpace(matched.IP) != "" {
+				item.IP = strings.TrimSpace(matched.IP)
+			} else {
+				item.IP = firstNonEmptyStr(item.IP, matched.IP)
+			}
 			item.MAC = firstNonEmptyStr(item.MAC, strings.ToUpper(matched.MAC))
 			if matched.Online && (matched.RxMbps > 0 || matched.TxMbps > 0) {
 				rx, tx := matched.RxMbps, matched.TxMbps
@@ -200,6 +237,7 @@ func buildTopologyLayoutTelemetry(
 	clients []ClientTelemetry,
 	apNodes []APNodeTelemetry,
 	sys SystemTelemetry,
+	modemProbe *gw.OpticalModemProbeResult,
 ) *model.TopologyLayoutTelemetry {
 	if site == nil || site.TopologyLayout == nil {
 		return nil
@@ -235,6 +273,7 @@ func buildTopologyLayoutTelemetry(
 	}
 
 	out := &model.TopologyLayoutTelemetry{
+		OpticalModem:        projectOpticalModem(tl.OpticalModem, modemProbe),
 		PrimaryRouter:       projectPrimaryRouter(tl.PrimaryRouter, clientByMAC, clientByIP, apByID, apByMAC, apByIP),
 		Switches:            projectTopologySwitches(tl.Switches, clientByMAC, clientByIP),
 		VirtualizationHosts: projectVirtualizationHosts(tl.VirtualizationHosts, clientByMAC, clientByIP, site, sys),

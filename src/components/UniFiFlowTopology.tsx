@@ -282,7 +282,7 @@ export function FlowTree({
           <div ref={stageRef} style={{ width: Math.round(canvasW * zoom), height: Math.round(canvasH * zoom) }} className="relative">
             <div style={{ width: canvasW, height: canvasH, transform: `scale(${zoom})`, transformOrigin: "top left" }} className="relative">
               <TopologyCanvasView edges={edges} canvasW={canvasW} canvasH={canvasH} animating orientation={orientation} spotEdges={spot ? spot.edges : null} reach={narrow ? undefined : 0} />
-              <TopologyNodeOverlay nodes={nodes} pods={pods} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
+              <TopologyNodeOverlay nodes={nodes} edges={edges} pods={pods} ports={snap.ports} collapsed={collapsed} forceExpandSsids={forceExpandSsids} narrow={narrow} orientation={orientation} zoom={zoom} spotlightId={spotlightId} spot={spot} onToggleCollapse={toggleCollapse} onSpotlight={onSpotlight} onSelectClient={onSelectClient} />
             </div>
           </div>
         </div>

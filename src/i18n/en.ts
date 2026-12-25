@@ -2409,6 +2409,7 @@ export const EN: Record<string, string> = {
   "有线终端": "Wired clients",
   "虚拟网关": "Virtual gateway",
   "网络交换机": "Network switch",
+  "桥接光猫": "Optical modem",
   "虚拟化宿主机": "Virtualization host",
   "当前旁路由": "Current side router",
   "主路由直连": "Router direct",

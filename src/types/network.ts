@@ -148,6 +148,20 @@ export interface ApRadioNode {
 
 export type MeshNode = ApRadioNode;
 
+export interface TopologyOpticalModem {
+  id: string;
+  name?: string;
+  model?: string;
+  ip?: string;
+  mac?: string;
+  probePort?: number;
+  uplinkLabel?: string;
+  downlinkPortLabel?: string;
+  online: boolean;
+  probeStatus?: string;
+  latencyMs?: number;
+}
+
 export interface TopologyPrimaryRouter {
   id: string;
   apNodeId?: string;
@@ -205,6 +219,7 @@ export interface TopologyWiredAttachment {
 }
 
 export interface TopologyLayout {
+  opticalModem?: TopologyOpticalModem;
   primaryRouter?: TopologyPrimaryRouter;
   switches?: TopologySwitch[];
   virtualizationHosts?: TopologyVirtualizationHost[];

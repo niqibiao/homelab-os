@@ -345,6 +345,20 @@ type APNodeTelemetry struct {
 	Online            bool   `json:"online"`
 }
 
+type TopologyOpticalModemTelemetry struct {
+	ID                string   `json:"id"`
+	Name              string   `json:"name,omitempty"`
+	Model             string   `json:"model,omitempty"`
+	IP                string   `json:"ip,omitempty"`
+	MAC               string   `json:"mac,omitempty"`
+	ProbePort         int      `json:"probePort,omitempty"`
+	UplinkLabel       string   `json:"uplinkLabel,omitempty"`
+	DownlinkPortLabel string   `json:"downlinkPortLabel,omitempty"`
+	Online            bool     `json:"online"`
+	ProbeStatus       string   `json:"probeStatus,omitempty"`
+	LatencyMs         *float64 `json:"latencyMs,omitempty"`
+}
+
 type TopologyPrimaryRouterTelemetry struct {
 	ID         string `json:"id"`
 	APNodeID   string `json:"apNodeId,omitempty"`
@@ -402,6 +416,7 @@ type TopologyWiredAttachmentTelemetry struct {
 }
 
 type TopologyLayoutTelemetry struct {
+	OpticalModem        *TopologyOpticalModemTelemetry        `json:"opticalModem,omitempty"`
 	PrimaryRouter       *TopologyPrimaryRouterTelemetry       `json:"primaryRouter,omitempty"`
 	Switches            []TopologySwitchTelemetry             `json:"switches,omitempty"`
 	VirtualizationHosts []TopologyVirtualizationHostTelemetry `json:"virtualizationHosts,omitempty"`

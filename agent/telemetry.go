@@ -186,11 +186,16 @@ func (a *Agent) publishTelemetryLocked() {
 	a.wireless.mu.Unlock()
 	site := a.siteConfig()
 	apNodes := buildAPNodesTelemetry(site, clients, ports, radios)
+	var modemProbe *gw.OpticalModemProbeResult
+	if a.sub.opticalModem != nil && site != nil && site.TopologyLayout != nil && site.TopologyLayout.OpticalModem != nil {
+		res := a.sub.opticalModem.Snapshot(a.life.ctx, site.TopologyLayout.OpticalModem)
+		modemProbe = &res
+	}
 	snap := TelemetrySnapshot{
 		Mode:           "live",
 		Timestamp:      time.Now().UnixMilli(),
 		APNodes:        apNodes,
-		TopologyLayout: buildTopologyLayoutTelemetry(site, clients, apNodes, sys),
+		TopologyLayout: buildTopologyLayoutTelemetry(site, clients, apNodes, sys, modemProbe),
 		System:         sys,
 		Ports:          ports,
 		Disks:          disks,
@@ -440,6 +445,11 @@ func (a *Agent) refreshAsyncMetrics() {
 			sataPower = readSataPowerState()
 		}
 		disks = (hwBridge{a}).readDisks()
+		if a.sub.opticalModem != nil {
+			if tl := a.siteConfig().TopologyLayout; tl != nil && tl.OpticalModem != nil {
+				a.sub.opticalModem.Refresh(a.life.ctx, tl.OpticalModem)
+			}
+		}
 		hostOK = true
 	}()
 

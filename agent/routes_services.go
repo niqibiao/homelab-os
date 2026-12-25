@@ -162,6 +162,14 @@ func (h servicesRoutes) hostContext() registry.HostContext {
 					return c.Hostname
 				}
 			}
+			if site != nil {
+				if tl := site.TopologyLayout; tl != nil && tl.OpticalModem != nil && strings.EqualFold(tl.OpticalModem.MAC, u) && tl.OpticalModem.Name != "" {
+					return tl.OpticalModem.Name
+				}
+				if kh, ok := site.LookupKnownHost(u, ""); ok && kh.Name != "" {
+					return kh.Name
+				}
+			}
 			return ""
 		},
 	}

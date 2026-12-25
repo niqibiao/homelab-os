@@ -522,6 +522,9 @@ func buildClientsAndIPv4Maps(
 		}
 		c.Model = a.clients.clientModels[mac]
 		if c.Model == "" {
+			c.Model = a.siteConfig().LookupTopologyModel(mac)
+		}
+		if c.Model == "" {
 			if ap, ok := apSnapshot[mac]; ok && ap.Model != "" {
 				c.Model = ap.Model
 			} else if h, ok := apHints[mac]; ok && h.Model != "" {

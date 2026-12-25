@@ -24,6 +24,7 @@ import {
 import {
   partitionCascadeTopology,
   type CascadeMemberModel,
+  type CascadeOpticalModemModel,
 } from "../../features/topology/topologyCascadeBuilder";
 
 interface MobileCascadeTopologyProps {
@@ -49,14 +50,51 @@ function BucketGlyph({ icon }: { icon?: LivingBucketModel["icon"] }) {
 const LINK_W = 40;
 const LINK_H = 30;
 
-function FlowLink({ txMbps, rxMbps }: { txMbps?: number; rxMbps?: number }) {
+function FlowLink({ txMbps, rxMbps, label }: { txMbps?: number; rxMbps?: number; label?: string }) {
   const edges = useMemo(
     () => [{ id: "wan", from: "isp", to: "primary", x1: LINK_W / 2, y1: -10, x2: LINK_W / 2, y2: LINK_H + 10, rxMbps, txMbps }],
     [rxMbps, txMbps],
   );
   return (
-    <div className="relative mx-auto shrink-0" style={{ width: LINK_W, height: LINK_H }} aria-hidden="true">
-      <TopologyCanvasView edges={edges} canvasW={LINK_W} canvasH={LINK_H} animating orientation="vertical" spotEdges={null} />
+    <div className="relative mx-auto flex w-full shrink-0 items-center justify-center" style={{ height: LINK_H }} aria-hidden={label ? undefined : "true"}>
+      <div className="relative shrink-0" style={{ width: LINK_W, height: LINK_H }}>
+        <TopologyCanvasView edges={edges} canvasW={LINK_W} canvasH={LINK_H} animating orientation="vertical" spotEdges={null} />
+      </div>
+      {label && (
+        <span className="u5-mono absolute left-1/2 ml-5 -translate-y-0 rounded-[var(--u5-r-xs)] border border-[color-mix(in_srgb,var(--u5-blue)_30%,var(--u5-border))] bg-[var(--u5-surface)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold leading-none whitespace-nowrap text-[var(--u5-blue)]">
+          {label}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function MobileOpticalModemCard({ modem }: { modem: CascadeOpticalModemModel }) {
+  return (
+    <div className="u5-m-card flex min-h-[60px] items-center gap-3 px-3.5 py-2.5">
+      <div className="shrink-0">
+        <HardwareGlyph kind="modem" size="md" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">
+            {modem.name}
+          </span>
+          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${modem.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+          {modem.model && <span className="truncate text-[var(--u5-ink-2)]">{modem.model}</span>}
+          {modem.ip && <span className="u5-mono shrink-0">{modem.ip}</span>}
+        </div>
+      </div>
+      <div className="u5-mono flex shrink-0 flex-col items-end gap-0.5 text-[length:var(--u5-fs-xs)]">
+        <span className={modem.online ? "font-medium text-[var(--u5-ok)]" : "font-medium text-[var(--u5-offline)]"}>
+          {modem.online ? tr("在线") : tr("离线")}
+        </span>
+        {typeof modem.latencyMs === "number" && Number.isFinite(modem.latencyMs) && (
+          <span className="text-[var(--u5-ink-3)]">{Math.round(modem.latencyMs)} ms</span>
+        )}
+      </div>
     </div>
   );
 }
@@ -246,7 +284,15 @@ export function MobileCascadeTopology({
         </div>
       </div>
 
-      <FlowLink txMbps={snap.router.wan1UpMbps} rxMbps={snap.router.wan1DownMbps} />
+      {part.opticalModem ? (
+        <>
+          <FlowLink txMbps={snap.router.wan1UpMbps} rxMbps={snap.router.wan1DownMbps} label={part.opticalModem.uplinkLabel} />
+          <MobileOpticalModemCard modem={part.opticalModem} />
+          <FlowLink txMbps={snap.router.wan1UpMbps} rxMbps={snap.router.wan1DownMbps} label={part.opticalModem.downlinkPortLabel} />
+        </>
+      ) : (
+        <FlowLink txMbps={snap.router.wan1UpMbps} rxMbps={snap.router.wan1DownMbps} />
+      )}
 
       {/* Physical Primary Router */}
       <div className="u5-m-card flex min-h-[68px] items-center gap-3 px-3.5 py-3">
@@ -258,6 +304,11 @@ export function MobileCascadeTopology({
             </span>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${part.primaryRouterOnline ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
           </div>
+          {part.primaryRouterModel && (
+            <div className="truncate text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-ink-2)]">
+              {part.primaryRouterModel}
+            </div>
+          )}
           <div className="u5-mono truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {part.primaryRouterSubtitle || tr("主路由")}
           </div>
@@ -283,10 +334,11 @@ export function MobileCascadeTopology({
                   <span className="truncate text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{sw.name}</span>
                   <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${sw.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />
                 </div>
-                <div className="u5-mono flex items-center gap-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-                  {sw.ip && <span>{sw.ip}</span>}
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+                  {sw.model && <span className="truncate font-medium text-[var(--u5-ink-2)]">{sw.model}</span>}
+                  {sw.ip && <span className="u5-mono">{sw.ip}</span>}
                   {sw.uplinkPortLabel && (
-                    <span className="rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1.5 py-0.5 font-semibold text-[var(--u5-blue)]">
+                    <span className="u5-mono rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1.5 py-0.5 font-semibold text-[var(--u5-blue)]">
                       {sw.uplinkPortLabel}
                     </span>
                   )}

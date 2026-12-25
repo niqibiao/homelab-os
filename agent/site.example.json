@@ -308,5 +308,46 @@
       "tailscaleIp": "100.64.0.11",
       "role": "standby"
     }
-  ]
+  ],
+  "topologyLayout": {
+    "opticalModem": {
+      "id": "optical-modem",
+      "name": "Optical-Modem",
+      "model": "ONT-Bridge",
+      "ip": "198.51.100.1",
+      "mac": "02:00:00:00:01:00",
+      "probePort": 80,
+      "downlinkPortLabel": "1GbE PPPoE"
+    },
+    "primaryRouter": {
+      "id": "primary-router",
+      "apNodeId": "ap-main",
+      "name": "Primary-Router",
+      "model": "Router-AX",
+      "ip": "192.0.2.1",
+      "mac": "02:00:00:00:01:01",
+      "role": "router",
+      "uplink": "isp"
+    },
+    "switches": [
+      {
+        "id": "sw-1",
+        "name": "Switch-L1",
+        "model": "Switch-2008",
+        "ip": "192.0.2.2",
+        "mac": "02:00:00:00:01:10",
+        "uplink": "primary-router",
+        "uplinkPortLabel": "1GbE"
+      },
+      {
+        "id": "sw-2",
+        "name": "Switch-L2",
+        "model": "Switch-106",
+        "ip": "192.0.2.3",
+        "mac": "02:00:00:00:01:11",
+        "uplink": "sw-1"
+      }
+    ],
+    "defaultWiredUplink": "sw-2"
+  }
 }

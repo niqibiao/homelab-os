@@ -57,6 +57,7 @@ export interface TopoNode {
   x: number;
   y: number;
   title: string;
+  model?: string;
   subtitle?: string;
   ip?: string;
   linkTag?: string;
@@ -71,7 +72,7 @@ export interface TopoNode {
   roleBadge?: string;
   featured?: boolean;
   portLabel?: string;
-  kind: "isp" | "gateway" | "ap" | "mesh" | "switch" | "hypervisor" | "ssid" | DeviceKind;
+  kind: "isp" | "modem" | "gateway" | "ap" | "mesh" | "switch" | "hypervisor" | "ssid" | DeviceKind;
   carrierId?: string;
   rxMbps?: number;
   txMbps?: number;
@@ -115,6 +116,7 @@ export interface TopoEdge {
   rxMbps?: number;
   txMbps?: number;
   isWirelessMesh?: boolean;
+  label?: string;
 }
 
 export interface LivingBucketModel {
@@ -293,7 +295,8 @@ export function isApNodeClient(c: ClientDevice, apNodes?: ApRadioNode[]): boolea
 export function hasConfiguredTopologyCascade(layout?: TopologyLayout): boolean {
   if (!layout) return false;
   return Boolean(
-    layout.primaryRouter ||
+    layout.opticalModem ||
+      layout.primaryRouter ||
       (layout.switches && layout.switches.length > 0) ||
       (layout.virtualizationHosts && layout.virtualizationHosts.length > 0),
   );
@@ -320,6 +323,7 @@ export function isTopologyBackboneClient(
 ): boolean {
   if (isApNodeClient(c, apNodes)) return true;
   if (!layout) return false;
+  if (matchesTopoRef(c, layout.opticalModem)) return true;
   if (matchesTopoRef(c, layout.primaryRouter)) return true;
   if (layout.switches?.some((sw) => matchesTopoRef(c, sw))) return true;
   if (layout.virtualizationHosts?.some((vh) => matchesTopoRef(c, vh))) return true;

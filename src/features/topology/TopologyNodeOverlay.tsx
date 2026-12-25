@@ -13,7 +13,7 @@ import {
 import type { NetworkSnapshot } from "../../types/network";
 import { IspCarrierLogo } from "../../components/IspCarrierLogo";
 import { HardwareGlyph as UnifiedHardwareGlyph } from "../../components/HardwareGlyph";
-import { rateLabel, type TopoClusterPod, type TopoNode } from "./topologyGraph";
+import { rateLabel, type TopoClusterPod, type TopoEdge, type TopoNode } from "./topologyGraph";
 
 function BadgeIcon({ icon, badge }: { icon?: TopoNode["badgeIcon"]; badge?: string }) {
   if (icon === "server") return <Server size={12} strokeWidth={2.2} />;
@@ -192,6 +192,38 @@ function TopologyPodLayer({
   );
 }
 
+function TopologyEdgeLabels({
+  edges,
+  spot,
+}: {
+  edges?: TopoEdge[];
+  spot: { nodes: Set<string>; edges: Set<string>; chain: string[] } | null;
+}) {
+  if (!edges || edges.length === 0) return null;
+  const labeled = edges.filter((e) => Boolean(e.label));
+  if (labeled.length === 0) return null;
+  return (
+    <>
+      {labeled.map((e) => {
+        const mx = Math.round((e.x1 + e.x2) / 2);
+        const my = Math.round((e.y1 + e.y2) / 2);
+        const dimmed = Boolean(spot && !spot.edges.has(e.id));
+        return (
+          <div
+            key={`lbl-${e.id}`}
+            style={{ left: mx, top: my }}
+            className={`pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 rounded-[var(--u5-r-xs)] border border-[color-mix(in_srgb,var(--u5-blue)_32%,var(--u5-border))] bg-[var(--u5-surface)] px-1.5 py-0.5 u5-mono whitespace-nowrap text-[length:var(--u5-fs-xs)] font-semibold leading-none text-[var(--u5-blue)] shadow-xs transition-opacity ${
+              dimmed ? "opacity-30" : "opacity-100"
+            }`}
+          >
+            {e.label}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 function TopologyBackboneCard({
   node,
   ports,
@@ -260,6 +292,11 @@ function TopologyBackboneCard({
             </span>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
+          {node.model && (
+            <div className="mt-0.5 max-w-full shrink-0 truncate leading-tight text-[length:var(--u5-fs-xs)] font-medium text-[var(--u5-ink-2)]">
+              {node.model}
+            </div>
+          )}
           {(node.subtitle || node.portLabel) && (
             <div className="u5-mono mt-0.5 flex max-w-full shrink-0 items-center justify-center gap-1 leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
               {node.subtitle && <span className="truncate">{node.subtitle}</span>}
@@ -382,6 +419,7 @@ function TopologyClientCard({
 
 export function TopologyNodeOverlay({
   nodes,
+  edges,
   pods = [],
   ports,
   collapsed,
@@ -396,6 +434,7 @@ export function TopologyNodeOverlay({
   onSelectClient,
 }: {
   nodes: TopoNode[];
+  edges?: TopoEdge[];
   pods?: TopoClusterPod[];
   ports: NetworkSnapshot["ports"];
   collapsed: Record<string, boolean>;
@@ -413,10 +452,12 @@ export function TopologyNodeOverlay({
     return (
       <>
         <TopologyPodLayer pods={pods} spot={spot} onToggleCollapse={onToggleCollapse} />
+        <TopologyEdgeLabels edges={edges} spot={spot} />
         {nodes.map((node) => {
           if (node.kind === "ssid") return null;
           if (
             node.kind === "isp" ||
+            node.kind === "modem" ||
             node.kind === "ap" ||
             node.kind === "mesh" ||
             node.kind === "switch" ||
