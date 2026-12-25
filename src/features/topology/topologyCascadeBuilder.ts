@@ -122,7 +122,7 @@ const POD_PAD_BOTTOM = 10;
 const POD_COLLAPSED_W = 244;
 const POD_COLLAPSED_H = 44;
 
-const WAN_W = 122;
+const WAN_W = 144;
 const WAN_H = 110;
 const MODEM_W = 144;
 const MODEM_H = 122;
@@ -618,7 +618,7 @@ function emitDirectPod(
   overrideW?: number,
 ) {
   const title = part.primaryDirectPortLabel
-    ? `${tr("主路由直连")} · ${part.primaryDirectPortLabel}`
+    ? `${tr("主路由直连")} (${part.primaryDirectPortLabel})`
     : tr("主路由直连");
   return emitMemberPod(
     {
@@ -656,16 +656,16 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
 
   const wanX = padX + WAN_W / 2;
   const om = part.opticalModem;
-  const modemX = om ? wanX + WAN_W / 2 + (om.uplinkLabel ? 56 : 16) + MODEM_W / 2 : 0;
+  const modemX = om ? wanX + WAN_W / 2 + (om.uplinkLabel ? 54 : 14) + MODEM_W / 2 : 0;
   const routerX = om
-    ? modemX + MODEM_W / 2 + (om.downlinkPortLabel ? 78 : 20) + ROUTER_W / 2
-    : wanX + WAN_W / 2 + 24 + ROUTER_W / 2;
-  const switchGap = 16;
-  const switchStartX = routerX + ROUTER_W / 2 + 24;
+    ? modemX + MODEM_W / 2 + (om.downlinkPortLabel ? 76 : 18) + ROUTER_W / 2
+    : wanX + WAN_W / 2 + 22 + ROUTER_W / 2;
+  const switchGap = 12;
+  const switchStartX = routerX + ROUTER_W / 2 + 20;
   const switchStepX = SWITCH_W + switchGap;
   const switchCount = part.switches.length;
   const switchSpanW = switchCount > 0 ? switchCount * SWITCH_W + (switchCount - 1) * switchGap : 0;
-  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 22 : routerX + ROUTER_W / 2 + 34;
+  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 18 : routerX + ROUTER_W / 2 + 30;
 
   // Upper tier: wired clients + virtualization host pods attached to switches.
   let upperY = padY;
