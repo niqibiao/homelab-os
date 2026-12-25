@@ -40,9 +40,9 @@ function readPalette(dark: boolean) {
     up: color("--rate-up"),
     down: color("--rate-down"),
     haloAlpha: dark ? 0.08 : 0.055,
-    tubeAlpha: dark ? 0.15 : 0.1,
-    idleAlpha: dark ? 0.24 : 0.13,
-    particleAlpha: dark ? 0.85 : 0.62,
+    tubeAlpha: dark ? 0.16 : 0.11,
+    idleAlpha: dark ? 0.3 : 0.22,
+    particleAlpha: dark ? 0.85 : 0.65,
   };
 }
 

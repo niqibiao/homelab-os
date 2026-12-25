@@ -144,6 +144,7 @@ export function inferDeviceProfile(
     return { kind: "projector", zone: "internal", model: tr("极米智能投影仪"), smartName: tr("极米投影仪") };
   }
   if (/plug|插座|orvibo/.test(s)) return { kind: "smart-plug", zone: "iot", model: /orvibo/.test(s) ? tr("智能计量插座") : tr("米家智能计量插座") };
+  if (/监控中心|\bmonitor\b|prometheus|grafana/.test(s)) return { kind: "pc-tower", zone: "internal", model: oui.vendorName };
   if (/camera|batcam|ipcam|chuangmi|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
     return {
       kind: "camera",

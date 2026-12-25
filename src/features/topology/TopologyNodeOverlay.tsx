@@ -124,7 +124,7 @@ function TopologyPodLayer({
             key={pod.id}
             style={{ left: pod.x, top: pod.y, width: pod.w, height: pod.h }}
             data-spot={spot ? (spot.nodes.has(pod.id) ? "on" : "off") : undefined}
-            className={`observe-spot-node absolute rounded-[var(--u5-r-panel)] border bg-[color-mix(in_srgb,var(--u5-subtle)_62%,var(--u5-surface))] transition-opacity ${
+            className={`observe-spot-node absolute rounded-[var(--u5-r-panel)] border bg-[color-mix(in_srgb,var(--u5-subtle)_74%,var(--u5-surface))] transition-opacity ${
               dimmed ? "border-[var(--u5-hairline)]" : "border-[var(--u5-border)]"
             }`}
           >
@@ -224,29 +224,29 @@ function TopologyBackboneCard({
               onSelectClient(node.clientId);
             }
           }}
-          className={`flex h-full w-full flex-col items-center justify-center rounded-[var(--u5-r-panel)] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-2 text-center shadow-xs transition-colors ${
+          className={`flex h-full w-full flex-col items-center justify-center rounded-[var(--u5-r-panel)] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-1.5 text-center shadow-xs transition-colors ${
             clickable ? "cursor-pointer hover:border-[var(--u5-blue)]" : "cursor-default"
           }`}
         >
-          <div className="mb-1 flex items-center justify-center">
+          <div className="mb-1 shrink-0 flex items-center justify-center">
             {node.kind === "isp" && node.carrierId !== "telecom" ? (
-              <IspCarrierLogo carrierId={node.carrierId} size={30} />
+              <IspCarrierLogo carrierId={node.carrierId} size={28} />
             ) : (
               <UnifiedHardwareGlyph kind={node.kind === "ssid" ? "ap" : node.kind} ports={node.kind === "gateway" ? ports : undefined} size="sm" />
             )}
           </div>
-          <div className="flex max-w-full items-center justify-center gap-1.5">
+          <div className="flex max-w-full shrink-0 items-center justify-center gap-1.5 leading-tight">
             <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
               {node.title}
             </span>
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
           {node.subtitle && (
-            <span className="u5-mono mt-0.5 max-w-full truncate text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+            <span className="u5-mono mt-0.5 max-w-full shrink-0 truncate leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
               {node.subtitle}
             </span>
           )}
-          <div className="u5-mono mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">
+          <div className="u5-mono mt-0.5 flex shrink-0 items-center gap-1.5 whitespace-nowrap leading-tight text-[length:var(--u5-fs-xs)]">
             <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
               ↑{rateLabel(node.txMbps, true)}
             </span>
@@ -323,9 +323,9 @@ function TopologyClientCard({
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
           <div className="u5-mono flex min-w-0 items-center gap-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-            {node.ip && <span className="truncate">{node.ip}</span>}
+            {node.ip && <span className="shrink-0 whitespace-nowrap">{node.ip}</span>}
             {node.linkTag && (
-              <span className="shrink-0 text-[var(--u5-ink-2)]">{node.linkTag}</span>
+              <span className="truncate text-[var(--u5-ink-2)]">{node.linkTag}</span>
             )}
           </div>
           <div className="u5-mono flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">

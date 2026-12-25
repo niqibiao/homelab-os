@@ -58,22 +58,22 @@ export interface TopologyGraphResult {
   canvasH: number;
 }
 
-const POD_CARD_W = 220;
+const POD_CARD_W = 248;
 const POD_CARD_H = 62;
 const POD_COL_GAP = 10;
 const POD_ROW_GAP = 8;
 const POD_PAD_X = 12;
 const POD_HEADER_H = 38;
 const POD_PAD_BOTTOM = 10;
-const POD_COLLAPSED_W = 248;
+const POD_COLLAPSED_W = 264;
 const POD_COLLAPSED_H = 44;
 
-const WAN_W = 148;
-const WAN_H = 84;
-const GW_W = 178;
-const GW_H = 94;
-const AP_W = 180;
-const AP_H = 94;
+const WAN_W = 160;
+const WAN_H = 108;
+const GW_W = 192;
+const GW_H = 118;
+const AP_W = 192;
+const AP_H = 118;
 
 function partitionByApNodes(
   snap: NetworkSnapshot,
@@ -270,16 +270,16 @@ function buildDesktopHorizontalPodGraph(input: BuildGraphInput): TopologyGraphRe
   const gwDirectBuckets = [...splitWiredBuckets(wiredDirect), ...directBuckets];
   const hasAp = apBranches.length > 0;
 
-  const padY = 32;
-  const padX = 36;
+  const padY = 28;
+  const padX = 32;
   const podGapY = 16;
-  const sectionGapY = 30;
-  const apGapY = 26;
+  const sectionGapY = 28;
+  const apGapY = 24;
 
   const wanX = padX + WAN_W / 2;
-  const gwX = wanX + WAN_W / 2 + 64 + GW_W / 2;
-  const apX = gwX + GW_W / 2 + 64 + AP_W / 2;
-  const podLeftX = hasAp ? apX + AP_W / 2 + 64 : gwX + GW_W / 2 + 72;
+  const gwX = wanX + WAN_W / 2 + 56 + GW_W / 2;
+  const apX = gwX + GW_W / 2 + 56 + AP_W / 2;
+  const podLeftX = hasAp ? apX + AP_W / 2 + 58 : gwX + GW_W / 2 + 64;
 
   let curY = padY;
   let directBottom = padY;
