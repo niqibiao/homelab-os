@@ -2,7 +2,6 @@ import { tr } from "../../i18n/index.ts";
 import {
   IconChevronRight as ChevronRight,
   IconTimeMachine as TimeMachine,
-  IconContainer as Container,
   IconCpu as Cpu,
   IconSpeed as Speed,
   IconLaptop as Laptop,
@@ -30,7 +29,6 @@ export interface OverviewMobileProps {
   onlineCount: number;
   activeTiles: ClientDevice[];
   upPorts: number;
-  runningDocker: number;
   chartSeries: OverviewChartSeries;
   total24hGb: number;
   proxySharePct: number;
@@ -49,7 +47,6 @@ export interface OverviewMobileProps {
   onOpenRadio: () => void;
   onOpenProxy: () => void;
   onOpenSpeed: () => void;
-  onOpenDocker: () => void;
   onOpenEvents: () => void;
 }
 
@@ -59,7 +56,6 @@ export function OverviewMobile({
   onlineCount,
   activeTiles,
   upPorts,
-  runningDocker,
   chartSeries,
   total24hGb,
   proxySharePct,
@@ -78,12 +74,10 @@ export function OverviewMobile({
   onOpenRadio,
   onOpenProxy,
   onOpenSpeed,
-  onOpenDocker,
   onOpenEvents,
 }: OverviewMobileProps) {
   const shortcuts = [
     { id: "topo", label: tr("拓扑"), icon: Topology, onClick: onOpenTopology },
-    { id: "docker", label: tr("容器"), icon: Container, onClick: onOpenDocker },
   ] as const;
 
   const isStale = snap.freshness === "stale";
@@ -155,10 +149,6 @@ export function OverviewMobile({
           <button type="button" onClick={onOpenClients} className="inline-flex items-center gap-1 active:opacity-70" aria-label={tr("在线终端")}>
             <Laptop size={14} className="text-[var(--u5-ink-3)]" />
             <span>{onlineCount}</span>
-          </button>
-          <button type="button" onClick={onOpenDocker} className="inline-flex items-center gap-1 active:opacity-70" aria-label={tr("运行容器")}>
-            <Container size={14} className="text-[var(--u5-ink-3)]" />
-            <span>{runningDocker}</span>
           </button>
         </div>
       </div>
@@ -239,7 +229,7 @@ export function OverviewMobile({
         <WifiSignalRuler dots={signalDots} compact />
       </section>
 
-      <section className="grid grid-cols-2 gap-2.5">
+      <section className="grid grid-cols-1 gap-2.5">
         {shortcuts.map((item) => {
           const Icon = item.icon;
           return (

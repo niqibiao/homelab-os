@@ -21,14 +21,16 @@ test("global search finds in-memory devices, ports, proxies, containers and page
   for (const q of ["客厅", "s85", "192.0.2.50", "aa:bb:cc"]) assert.deepEqual(first(q).target, { kind: "device", clientId: "c1" }, q);
   assert.equal(first("US1 Reality").group, "节点");
   assert.deepEqual(first("US-Own").target, { kind: "page", module: "proxy", tab: "policy" });
-  assert.deepEqual(first("caddy").target, { kind: "page", module: "docker" });
   assert.deepEqual(first("射频").target, { kind: "page", module: "hardware", tab: "radio" });
   assert.equal(searchItems(index, "外观")[0].target.module, "settings");
   assert.deepEqual(searchItems(index, "zzzz-no-match"), []);
   assert.ok(searchItems(index, "").every(item => item.group === "页面"));
-  assert.equal(index.some(item => item.target.kind === "page" && item.target.module === "drive"), false);
-  for (const q of ["共享存储", "drive", "文件浏览"]) {
-    assert.equal(searchItems(index, q).some(item => item.target.kind === "page" && item.target.module === "drive"), false, q);
+  assert.equal(index.some(item => item.target.kind === "page" && (item.target.module === "drive" || item.target.module === "docker")), false);
+  assert.equal(index.some(item => item.group === "容器"), false);
+  for (const q of ["共享存储", "drive", "文件浏览", "docker", "container", "容器", "容器服务", "caddy"]) {
+    const hits = searchItems(index, q);
+    assert.equal(hits.some(item => item.target.kind === "page" && (item.target.module === "drive" || item.target.module === "docker")), false, q);
+    assert.equal(hits.some(item => item.group === "容器"), false, q);
   }
   const source = readFileSync(new URL("../src/components/GlobalSearch.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /fetch\(/);
@@ -50,8 +52,9 @@ test("search history saved before sections had an address opens the right sectio
     old("page:settings-console", "settings", ["hl-nav-settings", "console"]),
     old("page:dhcp", "settings"),
     old("page:docker", "docker"),
+    { id: "docker:abc", label: "caddy", group: "容器", target: { kind: "page", module: "docker" } },
   ]);
   const { readSearchHistory } = await vite.ssrLoadModule("/src/components/GlobalSearch.tsx");
   globalThis.window = { localStorage: { getItem: () => saved } };
-  assert.deepEqual(readSearchHistory().map(x => x.target.tab), ["vpn", "system", "lan", undefined]);
+  assert.deepEqual(readSearchHistory().map(x => x.target.tab), ["vpn", "system", "lan"]);
 });

@@ -7,7 +7,6 @@ import {
   closeLiveMihomoConnection,
   sendLiveClientAlias,
   sendLiveDhcpStatic,
-  sendLiveDockerAction,
   sendLiveMihomoDelay,
   sendLiveMihomoMode,
   sendLiveMihomoSelect,
@@ -27,7 +26,6 @@ import type { HardwareSubTab } from "./components/v5/HardwareRadioV5";
 import type { ProxySubTab } from "./components/v5/ProxyV5";
 import type { PolicySubTab } from "./components/v5/PolicyV5";
 import type { SpeedMode } from "./components/v5/SpeedV5";
-import type { DockerV5Props } from "./components/v5/DockerDriveV5";
 import type { ConsoleDestination } from "./components/v5/MobileConsoleV6";
 import { useCompactLayout } from "./hooks/useCompactLayout";
 import { useAuth } from "./hooks/useAuth";
@@ -47,7 +45,6 @@ const loadProxy = () => import("./components/v5/ProxyV5");
 const loadPolicy = () => import("./components/v5/PolicyV5");
 const loadConsole = () => import("./components/v5/MobileConsoleV6");
 const loadSpeed = () => import("./components/v5/SpeedV5");
-const loadDocker = () => import("./features/docker/DockerView");
 const loadSettings = () => import("./components/v5/SettingsV5");
 
 const MODULE_PRELOADERS: Record<V5Module, () => Promise<unknown>> = {
@@ -60,7 +57,6 @@ const MODULE_PRELOADERS: Record<V5Module, () => Promise<unknown>> = {
   policy: loadPolicy,
   console: loadConsole,
   speed: loadSpeed,
-  docker: loadDocker,
   settings: loadSettings,
 };
 
@@ -73,7 +69,6 @@ const ProxyV5 = lazy(() => loadProxy().then((m) => ({ default: m.ProxyV5 })));
 const PolicyV5 = lazy(() => loadPolicy().then((m) => ({ default: m.PolicyV5 })));
 const MobileConsoleV6 = lazy(() => loadConsole().then((m) => ({ default: m.MobileConsoleV6 })));
 const SpeedV5 = lazy(() => loadSpeed().then((m) => ({ default: m.SpeedV5 })));
-const DockerV5 = lazy(() => loadDocker().then((m) => ({ default: m.DockerV5 })));
 const SettingsV5 = lazy(() => loadSettings().then((m) => ({ default: m.SettingsV5 })));
 
 const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
@@ -103,7 +98,6 @@ const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
   ],
   console: [{ id: "main", label: tr("控制台") }],
   speed: [{ id: "main", label: tr("即时测速") }],
-  docker: [{ id: "main", label: tr("容器服务") }],
   settings: [{ id: "main", label: tr("网关设置") }],
 };
 
@@ -132,7 +126,6 @@ interface ActiveModuleViewProps {
   onSetFlowInitialQuery: (q: string) => void;
   onMobileConsoleNav: (dest: ConsoleDestination) => void;
   onSpeedRunningChange: (running: boolean) => void;
-  onDockerAction: DockerV5Props["onDockerAction"];
 }
 
 const ActiveModuleView = memo(function ActiveModuleView({
@@ -154,7 +147,6 @@ const ActiveModuleView = memo(function ActiveModuleView({
   onSetFlowInitialQuery,
   onMobileConsoleNav,
   onSpeedRunningChange,
-  onDockerAction,
 }: ActiveModuleViewProps) {
   const activeModule = route.module;
 
@@ -171,7 +163,6 @@ const ActiveModuleView = memo(function ActiveModuleView({
           onOpenProxy={() => onSelectModule("proxy")}
           onOpenPolicy={() => onSelectModule("policy", "zones")}
           onOpenSpeed={() => onSelectModule("speed")}
-          onOpenDocker={() => onSelectModule("docker")}
           onOpenEvents={() => onOpenTimeline()}
         />
       );
@@ -282,8 +273,6 @@ const ActiveModuleView = memo(function ActiveModuleView({
           onRunningChange={onSpeedRunningChange}
         />
       );
-    case "docker":
-      return <DockerV5 onDockerAction={onDockerAction} />;
     case "settings":
       return (
         <SettingsV5
@@ -366,12 +355,6 @@ export function App() {
 
   const handleSpeedRunningChange = useCallback((running: boolean) => {
     telemetryStore.setPausedForSpeed(running);
-  }, []);
-
-  const handleDockerAction: DockerV5Props["onDockerAction"] = useCallback(async (id, action, token) => {
-    const ok = await keepPageFor(sendLiveDockerAction(id, action, token));
-    if (ok) void telemetryStore.refreshNow();
-    return ok;
   }, []);
 
   const speedMode = (route.module === "speed" ? route.tab : "wan") as SpeedMode;
@@ -471,7 +454,6 @@ export function App() {
                     onSetFlowInitialQuery={setFlowInitialQuery}
                     onMobileConsoleNav={handleMobileConsoleNav}
                     onSpeedRunningChange={handleSpeedRunningChange}
-                    onDockerAction={handleDockerAction}
                   />
                 </div>
               </Suspense>

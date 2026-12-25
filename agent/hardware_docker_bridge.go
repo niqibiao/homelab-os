@@ -210,15 +210,27 @@ func toDS(stats map[string]dockerStatSample) map[string]dc.StatSample {
 }
 func (d dockerBridge) dh() *dc.History { return &d.a.toolbox().docker.inner }
 func (d dockerBridge) handleCaddyRoutes(w http.ResponseWriter, r *http.Request) {
+	if !requireContainers(w, d.a.siteConfig()) {
+		return
+	}
 	handleGET(w, r, func() { dc.HandleCaddyRoutes(w, r, caddyfilePath) })
 }
 func (d dockerBridge) handleDockerHistory(w http.ResponseWriter, r *http.Request) {
+	if !requireContainers(w, d.a.siteConfig()) {
+		return
+	}
 	handleGET(w, r, func() { d.dh().HandleHistoryAt(w, r, d.a.toolbox().docker.path) })
 }
 func (d dockerBridge) handleDockerInspect(w http.ResponseWriter, r *http.Request) {
+	if !requireContainers(w, d.a.siteConfig()) {
+		return
+	}
 	handleGET(w, r, func() { dc.HandleInspect(w, r, d.a.life.dockerClient) })
 }
 func (d dockerBridge) handleDockerLogStream(w http.ResponseWriter, r *http.Request) {
+	if !requireContainers(w, d.a.siteConfig()) {
+		return
+	}
 	handleGET(w, r, func() { dc.HandleLogStream(w, r, d.a.life.dockerClient, d.a.toolbox().logSlots, dockerLogWriteTimeout) })
 }
 func (d dockerBridge) observeDockerStats(s map[string]dockerStatSample) {
@@ -235,6 +247,9 @@ func (d dockerBridge) auditDockerAction(r *http.Request, n, act string, st int) 
 	dc.AuditAction(r, n, act, st, d.noteDockerAction, d.a.recordAudit)
 }
 func (d dockerBridge) readDocker() []DockerTelemetry {
+	if !d.a.siteConfig().ContainersEnabled() {
+		return nil
+	}
 	d.a.cache.mu.RLock()
 	s := toDS(d.a.cache.dockerStats)
 	d.a.cache.mu.RUnlock()

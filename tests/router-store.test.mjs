@@ -55,7 +55,7 @@ test("URL router round-trips every module, sub-tab, client detail, policy MAC an
   assert.equal(buildRouteUrl({ module: "overview", tab: "dashboard", clientId: null, policyMac: "" }), "/");
 });
 
-test("a reload, such as a language switch, stays on the open settings section and /drive redirects home", async () => {
+test("a reload, such as a language switch, stays on the open settings section and retired routes redirect home", async () => {
   const { parseRouteFromUrl, buildRouteUrl } = await vite.ssrLoadModule("/src/hooks/useRouter.ts");
   const { SETTINGS_NAV } = await vite.ssrLoadModule("/src/features/settings/SettingsNavConfig.ts");
   const reload = (module, tab) => {
@@ -66,18 +66,30 @@ test("a reload, such as a language switch, stays on the open settings section an
   assert.equal(buildRouteUrl({ module: "settings", tab: "system", clientId: null, policyMac: "" }), "/settings?tab=system");
   assert.equal(parseRouteFromUrl("/settings", "", "").tab, "main");
   const home = { module: "overview", tab: "dashboard", clientId: null, policyMac: "" };
-  assert.deepEqual(parseRouteFromUrl("/drive", "", ""), home);
-  assert.deepEqual(parseRouteFromUrl("/drive/files", "?tab=samba", ""), home);
-  assert.deepEqual(parseRouteFromUrl("/", "", "#drive"), home);
-  assert.deepEqual(parseRouteFromUrl("/", "", "#/drive"), home);
+  for (const [p, s, h] of [
+    ["/drive", "", ""],
+    ["/drive/files", "?tab=samba", ""],
+    ["/", "", "#drive"],
+    ["/", "", "#/drive"],
+    ["/containers", "", ""],
+    ["/containers/test", "", ""],
+    ["/docker", "", ""],
+    ["/docker/abc", "", ""],
+    ["/", "", "#containers"],
+    ["/", "", "#/containers"],
+    ["/", "", "#docker"],
+    ["/", "", "#/docker"],
+  ]) {
+    assert.deepEqual(parseRouteFromUrl(p, s, h), home, `${p}${s}${h}`);
+  }
 });
 
 test("a reload keeps the entry origin without retaining retired drive state", async () => {
   const { stateAfterReload } = await vite.ssrLoadModule("/src/hooks/useRouter.ts");
-  const old = { hlFrom: "docker:main", hlDriveTab: "files", hlDrive: { root: "sata", path: "/films", preview: "/films/a.txt" } };
-  const docker = { module: "docker", tab: "main", clientId: null, policyMac: "" };
-  assert.deepEqual(stateAfterReload(old, docker), { hlRoute: docker, hlFrom: "docker:main" });
-  assert.deepEqual(stateAfterReload(null, docker), { hlRoute: docker });
+  const old = { hlFrom: "speed:wan", hlDriveTab: "files", hlDrive: { root: "sata", path: "/films", preview: "/films/a.txt" } };
+  const speed = { module: "speed", tab: "wan", clientId: null, policyMac: "" };
+  assert.deepEqual(stateAfterReload(old, speed), { hlRoute: speed, hlFrom: "speed:wan" });
+  assert.deepEqual(stateAfterReload(null, speed), { hlRoute: speed });
 });
 
 test("telemetryStore prevents concurrent refresh races and marks paused/stale freshness accurately", async (t) => {

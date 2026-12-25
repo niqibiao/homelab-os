@@ -20,7 +20,6 @@ export interface OverviewDesktopProps {
   activeTiles: ClientDevice[];
   topRateClients: ClientDevice[];
   upPorts: number;
-  runningDocker: number;
   liveApps: LiveAppItem[];
   chartSeries: OverviewChartSeries;
   total24hGb: number;
@@ -46,7 +45,6 @@ export interface OverviewDesktopProps {
   onOpenProxy: () => void;
   onOpenPolicy?: () => void;
   onOpenSpeed: () => void;
-  onOpenDocker: () => void;
   onOpenEvents: () => void;
 }
 
@@ -62,7 +60,6 @@ export function OverviewDesktop({
   activeTiles,
   topRateClients,
   upPorts,
-  runningDocker,
   liveApps,
   chartSeries,
   total24hGb,
@@ -88,7 +85,6 @@ export function OverviewDesktop({
   onOpenProxy,
   onOpenPolicy,
   onOpenSpeed,
-  onOpenDocker,
   onOpenEvents,
 }: OverviewDesktopProps) {
   return (
@@ -100,7 +96,6 @@ export function OverviewDesktop({
         pings={pings}
         upPorts={upPorts}
         onlineCount={onlineClients.length}
-        runningDocker={runningDocker}
         total24hGb={total24hGb}
         proxySharePct={proxySharePct}
         usLatency={usLatency}
@@ -110,7 +105,6 @@ export function OverviewDesktop({
         onOpenHardware={onOpenHardware}
         onOpenRadio={onOpenRadio}
         onOpenClients={onOpenClients}
-        onOpenDocker={onOpenDocker}
         onOpenProxy={onOpenProxy}
         onOpenSpeed={onOpenSpeed}
         onOpenEvents={onOpenEvents}

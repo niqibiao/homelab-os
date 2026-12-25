@@ -32,7 +32,7 @@ var allTools = []struct {
 		scope: auth.ScopeRead,
 		def: toolDef{
 			Name:        "homelab_overview",
-			Description: "Return a concise summary of HomeLab OS gateway health, WAN status, 24h traffic totals, online device count, Docker count, and registered service count.",
+			Description: "Return a concise summary of HomeLab OS gateway health, WAN status, 24h traffic totals, online device count, registered service count, and Docker count when enabled.",
 			InputSchema: map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false},
 			Annotations: map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
 		},

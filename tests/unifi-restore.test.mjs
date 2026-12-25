@@ -79,7 +79,7 @@ test("cold dashboard reads the current radio sample without refreshing the AP or
 test("phone pages render unified 5-icon Liquid Glass dock across all routes", async () => {
   const { UniFiShell } = await component("v5/UniFiShell");
   const snap = createLiveBaseSnapshot();
-  for (const activeModule of ["overview","clients","proxy","topology","console","speed","hardware","policy","docker","settings"]) {
+  for (const activeModule of ["overview","clients","proxy","topology","console","speed","hardware","policy","settings"]) {
     const html = render(UniFiShell, {
       snap, activeModule, tabs: [{ id: "main", label: "页面标题" }], activeTab: "main", children: "正文",
     });
@@ -95,6 +95,7 @@ test("phone pages render unified 5-icon Liquid Glass dock across all routes", as
   assert.match(hub, />控制台</);
   assert.match(hub, /硬件与网口/);
   assert.doesNotMatch(hub, /共享存储/);
+  assert.doesNotMatch(hub, /容器服务/);
   const app = read("src/App.tsx");
   const router = read("src/hooks/useRouter.ts");
   assert.doesNotMatch(app, /mobilePush|onMobileBack/);
@@ -622,7 +623,8 @@ test("UI03 Docker list, detail and action share the management lock and server c
   }
   assert.match(src, /act !== "start" \|\| !canStart\(c\)/);
   assert.match(src, /onDockerAction\(c.id, act, token\).*guard.press/s);
-  assert.match(read("src/App.tsx"), /sendLiveDockerAction\(id, action, token\)/);
+  assert.doesNotMatch(read("src/App.tsx"), /DockerV5|sendLiveDockerAction/);
+  assert.match(read("src/engine/api/gatewayActionsApi.ts"), /export async function sendLiveDockerAction/);
 });
 
 test("UI04 gateway maintenance is isolated from exports and armed operations expire", () => {

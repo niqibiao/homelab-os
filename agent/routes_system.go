@@ -55,7 +55,7 @@ func (h systemRoutes) handleServiceControl(w http.ResponseWriter, r *http.Reques
 	}
 	allowed := map[string]bool{
 		"nikki": true, "tailscale": true, "sqm": true,
-		"dnsmasq": true, "dockerd": true, "uhttpd": true,
+		"dnsmasq": true, "dockerd": a.siteConfig().ContainersEnabled(), "uhttpd": true,
 	}
 	if !allowed[body.Name] {
 		writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "service not allowed")

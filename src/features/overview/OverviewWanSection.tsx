@@ -198,7 +198,6 @@ export interface OverviewWanSidebarProps {
   pings: PingProbeItem[] | null;
   upPorts: number;
   onlineCount: number;
-  runningDocker: number;
   total24hGb: number;
   proxySharePct: number;
   usLatency: number | undefined;
@@ -208,7 +207,6 @@ export interface OverviewWanSidebarProps {
   onOpenHardware: () => void;
   onOpenRadio: () => void;
   onOpenClients: () => void;
-  onOpenDocker: () => void;
   onOpenProxy: () => void;
   onOpenSpeed: () => void;
   onOpenEvents: () => void;
@@ -221,7 +219,6 @@ export function OverviewWanSection({
   pings,
   upPorts,
   onlineCount,
-  runningDocker,
   total24hGb,
   proxySharePct,
   usLatency,
@@ -231,7 +228,6 @@ export function OverviewWanSection({
   onOpenHardware,
   onOpenRadio,
   onOpenClients,
-  onOpenDocker,
   onOpenProxy,
   onOpenSpeed,
   onOpenEvents,
@@ -263,7 +259,7 @@ export function OverviewWanSection({
           </span>
         </button>
 
-        <div className="u5-mono grid grid-cols-4 gap-1 rounded-[var(--u5-r-sm)] bg-[var(--u5-subtle)] px-2 py-1.5 text-center text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]">
+        <div className="u5-mono grid grid-cols-3 gap-1 rounded-[var(--u5-r-sm)] bg-[var(--u5-subtle)] px-2 py-1.5 text-center text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-2)]">
           <button type="button" onClick={onOpenHardware} className="hover:text-[var(--u5-blue)]">
             <span className="font-semibold text-[var(--u5-ink)]">{upPorts}/{snap.ports.length}</span>{" "}{tr("口")}
           </button>
@@ -272,9 +268,6 @@ export function OverviewWanSection({
           </button>
           <button type="button" onClick={onOpenClients} className="hover:text-[var(--u5-blue)]">
             <span className="font-semibold text-[var(--u5-ink)]">{onlineCount}</span>{" "}{tr("终端")}
-          </button>
-          <button type="button" onClick={onOpenDocker} className="hover:text-[var(--u5-blue)]">
-            <span className="font-semibold text-[var(--u5-ink)]">{runningDocker}</span>{" "}{tr("容器##个数")}
           </button>
         </div>
 
@@ -486,12 +479,6 @@ export function OverviewWanSection({
                   : snap.tailscale.subnet || tr("在线")
                 : tr("未连接")}
             </span>
-          </div>
-          <div className="flex items-center justify-between gap-3 py-[2px]">
-            <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("容器服务")}</span>
-            <button type="button" onClick={onOpenDocker} className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ok)] hover:underline">
-              {tr("{0} / {1} 运行中", runningDocker, snap.docker.length)}
-            </button>
           </div>
           <div className="flex items-center justify-between gap-3 py-[2px]">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("本地存储")}</span>

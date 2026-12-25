@@ -11,6 +11,11 @@ type ContainerInfo struct {
 	WebURL string `json:"webUrl,omitempty"`
 }
 
+// ContainersEnabled reports whether Docker container management/inspection APIs and local Docker polling are enabled.
+func (s *SiteConfig) ContainersEnabled() bool {
+	return s != nil && s.EnableContainers
+}
+
 // Container returns the configured description and link for a container name.
 // Only absolute http(s) links are returned, since the console renders them as anchors.
 func (s *SiteConfig) Container(name string) ContainerInfo {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"homelab-agent/internal/config"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -182,6 +183,7 @@ func TestDockerInspectCorruptJSONReturns502(t *testing.T) {
 	body := `{"Id":"` + id64 + `","Name":"/demo","Config":{"Tty":false},"RestartCount":"corrupt-type"}`
 	a := &Agent{
 		life: agentLifecycle{
+			site: &config.SiteConfig{EnableContainers: true},
 			dockerClient: &http.Client{
 				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 					return &http.Response{

@@ -17,7 +17,7 @@
 | 虚拟化硬件视图、公网出口 IP 与外部双活 Tailscale | 按 `/proc/stat` 动态输出 `cpuCores`，通过 DMI / hypervisor 识别虚拟网关并过滤 QEMU USB Tablet 噪音，标注 `virtio_net` 单臂网口；可选 `publicIp.commandPath` 无 shell 直接执行并强制 ≥15 分钟缓存与公网单播校验后才送 `wan_isp` 解析；可选 `tailscaleRouters` 在本机无 `tailscaled` 时按实测可达性聚合外部子网路由状态。 | `agent/internal/hardware/platform.go`、`agent/internal/hardware/hardware_io.go`、`agent/internal/gateway/public_ip.go`、`agent/internal/gateway/tailscale_external.go`、`src/features/hardware/VirtualGatewayPanel.tsx` |
 | 配置驱动物理级联与虚拟化拓扑（`topologyLayout`） | 通过私有 `site.json` 声明可选 `primaryRouter`、`switches`、`virtualizationHosts`、`wiredAttachments` 与 `defaultWiredUplink`；仅基于真实邻居/无线在线状态投影，零离线伪造；交换机与主路由 MAC 自动归入基础设施去重，未显式指定插线位置的新有线设备默认落入 `defaultWiredUplink` 分支。 | `agent/internal/config/site_topology.go`、`agent/telemetry_topology.go`、`src/features/topology/topologyCascadeBuilder.ts`、`src/components/observe/MobileCascadeTopology.tsx` |
 
-## 二、源码安全加固边界（9 项）
+## 二、源码安全加固边界（10 项）
 
 1. **系统备份接口二次验密、同源保护与审计（前后端同步）**：`/api/v1/system/backup` 由裸 `GET` 改为仅接受 `POST`（非 `POST` 返回 `405`），自动纳入 `securityMiddleware` 的 `Origin`/`Sec-Fetch-Site` 同源校验；拒绝免密白名单直通（返回 `403`）；启用 `auth.json` 时强制通过 `VerifyAdminPassword` 校验当前管理员密码（含失败限流与并发限制）并校验 `system.backup`/`router` 二次确认令牌（`428`）；无论成功、验密失败、确认缺失或执行失败均写入 `security`/`warn` 审计日志。前端 `SettingsV5.tsx` 改为弹窗组件 `SystemBackupAction.tsx` 走 `POST` 下载流。
 2. **免密白名单分级鉴权 Step-Up**：`auth.Manager.Evaluate` 优先校验有效密码 Cookie（`method="cookie"`），使白名单设备在完成密码登录后可升级会话；`RequiresPasswordSession` 拦截免密白名单（`whitelist` / `whitelist_tailscale`）对 `POST /api/v1/system/crontab`、`POST /api/v1/system/backup`、`POST /api/v1/system/port-forwards`、`POST /api/v1/system/samba-shares`、`POST /api/v1/notify`、`POST /api/v1/notify/config` 及所有非 `GET`/`HEAD` 的 `/api/v1/files/*` 写接口的直接调用（返回 `403` 并记录安全审计）。
@@ -28,6 +28,7 @@
 7. **Samba 路径符号链接与最长存在祖先校验**：`validateSambaPath(..., true)` 对主存储卷与所有次级存储卷统一执行 `EvalSymlinks` 校验；目标末级目录尚不存在时，逐级向上定位最长存在祖先目录执行 `EvalSymlinks` 并重新校验卷边界与受保护系统目录，消除 Fail-Open。
 8. **代码卫生加固**：`collect_wireless.go` 使用 `-o HostKeyAlgorithms=+ssh-rsa` 并在 SSH `target` 前插入 `--` 选项终止符，`PrimaryAPSSHTarget()` 拒绝以 `-` 开头或含空白/控制字符的 `sshUser`/`sshHost`；`internal/mcp/tools.go` 新增 `SanitizeDeviceHostname` 剥离控制字符/Unicode 行分隔符并截断至 ≤63 个字符；`nikki_config.go` 在 trim 前拒绝全部 Unicode 控制字符及 `U+0085`/`U+2028`/`U+2029`，写入 YAML 标量统一使用 `strconv.Quote`。
 9. **共享存储攻击面默认硬闭锁与全入口裁剪**：`site.json` 新增布尔字段 `enableSharedStorage`（默认 `false`）；未显式开启时，中间件前置门禁与处理器入口双重拦截 `/api/v1/files/*`、`/api/v1/system/samba-shares`、`/api/v1/system/hd-idle`、`/api/v1/tools/storage/wake` 与 `/api/v1/tools/storage/samba`，无论是否携带有效管理员 Cookie、Bearer Token 或白名单会话均统一返回 `HTTP 404 Not Found`；前端彻底摘除桌面主导航、移动端控制台、概览快捷跳转、`Cmd+K` 全局搜索及硬件存储深度面板中的 `samba`/`wake` 入口，访问 `/drive`（含子路径及历史 hash）直接回落至概览首页 `/`。
+10. **容器服务攻击面默认硬闭锁、后台轮询停用与全入口裁剪**：`site.json` 新增布尔字段 `enableContainers`（默认 `false`）；未显式开启时，安全中间件前置门禁与处理器入口双重拦截 `/api/v1/docker/*`、`/api/v1/containers/*`、`/api/v1/tools/docker/*` 与 `/api/v1/tools/caddy/routes`，无论是否携带有效管理员 Cookie 或 Token 均统一返回 `HTTP 404 Not Found`（`{"code":"not_found","error":"not found","ok":false}`）；同时拒绝通过 `/api/v1/service` 控制 `dockerd`、跳过 `dockerd` 服务探测并停用后台 `fetchDockerStats` / `readDocker` Docker socket 轮询，在 `/api/v1/ai/overview` 与 MCP `homelab_overview` 中省略 `dockerRunning`/`dockerTotal`；前端摘除桌面主导航（10 项精简为 9 项）、移动端控制台、概览指标与快捷入口及全局搜索（含历史过滤），并将 `/containers`、`/containers/*`、`/docker`、`/docker/*` 与对应 hash 平滑重定向至首页 `/`。
 
 ## 三、部署主机运行层基线
 
@@ -35,7 +36,7 @@
 
 - 静态资源目录 `/opt/hl-home/dist` 使用 `root:root`，目录 `0755`，文件 `0644`（解压时显式使用 `--no-same-permissions --no-same-owner`）。
 - 敏感数据与代理运行目录 `/opt/hl-home`、`/etc/nikki/run`、`/etc/nikki/subscriptions` 设为 `0700`，数据库与代理配置文件设为 `0600`。
-- 无独立数据盘的旁路由实例在 `site.json` 中保持 `"driveRoots": []` 且不开启 `"enableSharedStorage"`（默认 `false`），彻底闭锁文件浏览、Samba 共享与外置机械盘休眠/唤醒接口。
+- 无独立数据盘的旁路由实例在 `site.json` 中保持 `"driveRoots": []` 且不开启 `"enableSharedStorage"`（默认 `false`），同时不开启 `"enableContainers"`（默认 `false`），彻底闭锁文件浏览、Samba 共享、外置机械盘休眠/唤醒与 Docker 容器管理接口。
 - 反向代理 `:8444` 站点块注入 `X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: same-origin`。
 - 确认密钥免密 SSH 与宿主机 Guest Agent 双通道可用后，关闭 Dropbear `PasswordAuth` 与 `RootPasswordAuth`。
 - 生产二进制由完全干净的 Git 工作区编译，并通过 `go version -m` 核验 `vcs.modified=false`，同时确保 `homelab-agent` 与 `homelab-guard` 指向同一二进制 inode。
@@ -44,4 +45,4 @@
 
 - 本文档不替代上游 `SECURITY.md` 与 `agent/SITE_CONFIG.md` 的基础安全模型。
 - 单臂旁路由仍默认不对外网开放任何管理端口，也不自动修改宿主机或主路由的转发/切流配置。
-- `publicSpeedHost` 与 `enableSharedStorage` 默认均保持 `false`；仅在维护者明确需要免密内网测速域名或共享存储管理接口时，才应在私有 `site.json` 中显式启用。
+- `publicSpeedHost`、`enableSharedStorage` 与 `enableContainers` 默认均保持 `false`；仅在维护者明确需要免密内网测速域名、共享存储管理接口或本地 Docker 容器管理接口时，才应在私有 `site.json` 中显式启用。

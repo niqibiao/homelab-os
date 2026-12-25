@@ -142,10 +142,14 @@ func (a *Agent) publishTelemetryLocked() {
 			}
 		}
 	}
-	if dockers == nil {
+	if !a.siteConfig().ContainersEnabled() {
 		dockers = []DockerTelemetry{}
+	} else {
+		if dockers == nil {
+			dockers = []DockerTelemetry{}
+		}
+		dockers = describeContainers(a.siteConfig(), dockers)
 	}
-	dockers = describeContainers(a.siteConfig(), dockers)
 	sys.ConntrackCount = conntrackCountPtr(ct)
 	a.rates.mu.Lock()
 	sys.WanLatencyMs, sys.WanHopMs = a.rates.wanLatencies(time.Now())
@@ -457,14 +461,16 @@ func (a *Agent) refreshAsyncMetrics() {
 	go func() {
 		defer recoverTask("async.docker")
 		defer wg.Done()
-		stats = a.fetchDockerStats()
-		a.cache.mu.Lock()
-		a.cache.dockerStats = stats
-		a.cache.mu.Unlock()
-		dockers = (dockerBridge{a}).readDocker()
-		a.cache.mu.Lock()
-		a.cache.cachedDocker = dockers
-		a.cache.mu.Unlock()
+		if a.siteConfig().ContainersEnabled() {
+			stats = a.fetchDockerStats()
+			a.cache.mu.Lock()
+			a.cache.dockerStats = stats
+			a.cache.mu.Unlock()
+			dockers = (dockerBridge{a}).readDocker()
+			a.cache.mu.Lock()
+			a.cache.cachedDocker = dockers
+			a.cache.mu.Unlock()
+		}
 		(toolsRoutes{a}).toolsTick(dockers)
 	}()
 

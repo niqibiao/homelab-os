@@ -69,6 +69,9 @@ func readHostServices() []HostServiceTelemetry {
 	}
 	var res []HostServiceTelemetry
 	for _, d := range defs {
+		if d.id == "dockerd" && !activeSite().ContainersEnabled() {
+			continue
+		}
 		initPath := "/etc/init.d/" + d.id
 		if _, err := os.Stat(initPath); err != nil {
 			continue
@@ -123,6 +126,13 @@ func readInitdEnabled(service string) (bool, error) {
 }
 
 func (a *Agent) fetchDockerStats() map[string]dockerStatSample {
+	if !a.siteConfig().ContainersEnabled() {
+		return make(map[string]dockerStatSample)
+	}
+	return a.collectDockerStats()
+}
+
+func (a *Agent) collectDockerStats() map[string]dockerStatSample {
 	res := make(map[string]dockerStatSample)
 	ctx, cancel := context.WithTimeout(a.life.ctx, 6*time.Second)
 	defer cancel()

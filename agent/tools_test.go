@@ -335,6 +335,7 @@ func frame(s string) []byte {
 
 func dockerAgent(t *testing.T, d *fakeDocker) (*Agent, *http.ServeMux) {
 	a, _, mux := toolAgent(t)
+	a.life.site = &config.SiteConfig{EnableContainers: true}
 	// A successful action publishes telemetry. Keep the fake Docker service
 	// independent of the host's network devices, including on Linux.
 	a.cache.cachedPorts = []PortTelemetry{{}}
@@ -544,7 +545,8 @@ func TestCaddyRoutesAndSnippet(t *testing.T) {
 	t.Cleanup(func() { caddyfilePath = old })
 	caddyfilePath = filepath.Join(t.TempDir(), "Caddyfile")
 	os.WriteFile(caddyfilePath, []byte(src), 0600)
-	_, _, mux := toolAgent(t)
+	a, _, mux := toolAgent(t)
+	a.life.site = &config.SiteConfig{EnableContainers: true}
 	rr := call(mux, "GET", "/api/v1/tools/caddy/routes", "", "")
 	if rr.Code != 200 || strings.Contains(rr.Body.String(), "CLOUDFLARE") || strings.Contains(rr.Body.String(), "example.com") {
 		t.Fatal(rr.Code, rr.Body.String())

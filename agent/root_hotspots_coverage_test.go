@@ -2347,6 +2347,9 @@ func TestHotspot_HistoryMonitoringReportsDevicesDockerSystem(t *testing.T) {
 			}
 		}),
 	}
+	dockerSite := *a.siteConfig()
+	dockerSite.EnableContainers = true
+	a.life.site = &dockerSite
 	a.life.dockerClient = dockerClient
 	a.life.dockerActionClient = dockerClient
 	(dockerRoutes{a}).register(mux)
@@ -2489,6 +2492,9 @@ fi
 
 	// fetchDockerStats: 2 calls to cover precpu_stats AND dockerPrevCPU delta + stale pruning
 	a := rhcNewAgent(t, "")
+	statsSite := *a.siteConfig()
+	statsSite.EnableContainers = true
+	a.life.site = &statsSite
 	var statsCall atomic.Int32
 	a.life.dockerClient = &http.Client{
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"homelab-agent/internal/config"
 	"homelab-agent/internal/safeops"
 	"net/http"
 	"net/http/httptest"
@@ -78,7 +79,7 @@ func (x inspectOnly) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 func TestConsoleContainerProtected(t *testing.T) {
 	client := &http.Client{Transport: inspectOnly{t}}
-	a := &Agent{life: agentLifecycle{dockerClient: client, dockerActionClient: client}}
+	a := &Agent{life: agentLifecycle{site: &config.SiteConfig{EnableContainers: true}, dockerClient: client, dockerActionClient: client}}
 	mux := http.NewServeMux()
 	(dockerRoutes{a}).register(mux)
 	for _, op := range []string{"stop", "restart"} {

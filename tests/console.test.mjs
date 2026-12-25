@@ -31,7 +31,9 @@ test("desktop keeps its header, mobile keeps navigation, and scrolling stays nat
   assert.doesNotMatch(home, /class="u5-m-dock-wrap /);
   assert.match(home, /aria-label="主导航"/);
   assert.match(home, /aria-label="模块页面"/);
-  assert.doesNotMatch(home, /共享存储|\/drive/);
+  assert.doesNotMatch(home, /共享存储|\/drive|容器服务|\/docker|\/containers/);
+  const railHtml = home.match(/<aside class="u5-rail[\s\S]*?<\/aside>/)?.[0] ?? "";
+  assert.equal((railHtml.match(/class="u5-rail-btn/g) ?? []).length, 9);
   const css = readFileSync(new URL("../src/index.css", import.meta.url), "utf8");
   assert.match(css, /\*\s*\{\s*scrollbar-width: none/);
   assert.match(css, /\*::-webkit-scrollbar\s*\{\s*display: none/);

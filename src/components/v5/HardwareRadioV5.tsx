@@ -34,7 +34,7 @@ interface HardwareRadioV5Props {
   subTab: HardwareSubTab;
   onSubTabChange: (tab: HardwareSubTab) => void;
   onSelectClient: (id: string) => void;
-  onNavigateMobileHub?: (dest: "radio" | "speed" | "docker" | "settings") => void;
+  onNavigateMobileHub?: (dest: "radio" | "speed" | "settings") => void;
 }
 
 const BASE_SNAP = createLiveBaseSnapshot();

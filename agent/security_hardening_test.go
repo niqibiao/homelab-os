@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -494,6 +495,147 @@ func TestSharedStorageHardLockoutDefaultClosed(t *testing.T) {
 	}
 
 	// Non-storage health endpoint remains reachable.
+	healthReq := httptest.NewRequest(http.MethodGet, "https://console.example/api/v1/health", nil)
+	healthReq.RemoteAddr = "127.0.0.1:50000"
+	healthReq.Host = "console.example"
+	healthReq.Header.Set("X-Forwarded-For", "192.0.2.50")
+	healthReq.Header.Set("X-Forwarded-Proto", "https")
+	healthReq.Header.Set(auth.ProxyHeaderName, proxySecret)
+	healthReq.AddCookie(cookie)
+	healthRec := httptest.NewRecorder()
+	h.ServeHTTP(healthRec, healthReq)
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/health want 200, got %d", healthRec.Code)
+	}
+}
+
+func TestContainersHardLockoutAndPollingDisabledByDefault(t *testing.T) {
+	a, proxySecret, h := setupHardeningAgent(t, false)
+	if a.siteConfig().ContainersEnabled() {
+		t.Fatal("expected EnableContainers to default to false")
+	}
+	var dockerHits atomic.Int32
+	spyClient := &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			dockerHits.Add(1)
+			return nil, http.ErrServerClosed
+		}),
+	}
+	a.life.dockerClient = spyClient
+	a.life.dockerActionClient = spyClient
+
+	cookie := loginCookie(t, h, "console.example", "192.0.2.50", proxySecret, "AdminPass!2026")
+	assertNotFoundJSON := func(label string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s want 404, got %d (%s)", label, rec.Code, rec.Body.String())
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("%s invalid json %q: %v", label, rec.Body.String(), err)
+		}
+		if payload["code"] != "not_found" || payload["error"] != "not found" || payload["ok"] != false || len(payload) != 3 {
+			t.Fatalf("%s unexpected payload: %s", label, rec.Body.String())
+		}
+	}
+
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/docker"},
+		{http.MethodGet, "/api/v1/docker/"},
+		{http.MethodGet, "/api/v1/docker/111111111111/logs"},
+		{http.MethodPost, "/api/v1/docker/111111111111/start"},
+		{http.MethodPost, "/api/v1/docker/111111111111/stop"},
+		{http.MethodPost, "/api/v1/docker/111111111111/restart"},
+		{http.MethodGet, "/api/v1/containers"},
+		{http.MethodGet, "/api/v1/containers/111111111111"},
+		{http.MethodPost, "/api/v1/containers/111111111111/restart"},
+		{http.MethodGet, "/api/v1/tools/docker/logs/stream?id=111111111111"},
+		{http.MethodGet, "/api/v1/tools/docker/history?name=caddy"},
+		{http.MethodGet, "/api/v1/tools/docker/inspect?id=111111111111"},
+		{http.MethodGet, "/api/v1/tools/caddy/routes"},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(tc.method, "https://console.example"+tc.path, nil)
+		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "console.example"
+		req.Header.Set("X-Forwarded-For", "192.0.2.50")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set(auth.ProxyHeaderName, proxySecret)
+		if tc.method == http.MethodPost {
+			req.Header.Set("Origin", "https://console.example")
+		} else if strings.HasSuffix(tc.path, "/stream") || strings.Contains(tc.path, "/stream?") {
+			req.Header.Set("Sec-Fetch-Site", "same-origin")
+		}
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		assertNotFoundJSON("authenticated "+tc.method+" "+tc.path, rec)
+	}
+
+	// Defense in depth: bare mux bypassing securityMiddleware must still return 404.
+	bare := http.NewServeMux()
+	(dockerRoutes{a}).register(bare)
+	(toolsRoutes{a}).register(bare)
+	bareCases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/v1/docker/111111111111/logs"},
+		{http.MethodPost, "/api/v1/docker/111111111111/start"},
+		{http.MethodGet, "/api/v1/tools/docker/logs/stream?id=111111111111"},
+		{http.MethodGet, "/api/v1/tools/docker/history?name=caddy"},
+		{http.MethodGet, "/api/v1/tools/docker/inspect?id=111111111111"},
+		{http.MethodGet, "/api/v1/tools/caddy/routes"},
+	}
+	for _, tc := range bareCases {
+		rec := httptest.NewRecorder()
+		bare.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		assertNotFoundJSON("bare "+tc.method+" "+tc.path, rec)
+	}
+
+	// dockerd service control must be rejected when containers are disabled.
+	svcReq := httptest.NewRequest(http.MethodPost, "https://console.example/api/v1/service", strings.NewReader(`{"name":"dockerd","action":"start"}`))
+	svcReq.RemoteAddr = "127.0.0.1:50000"
+	svcReq.Host = "console.example"
+	svcReq.Header.Set("X-Forwarded-For", "192.0.2.50")
+	svcReq.Header.Set("X-Forwarded-Proto", "https")
+	svcReq.Header.Set("Origin", "https://console.example")
+	svcReq.Header.Set(auth.ProxyHeaderName, proxySecret)
+	svcReq.AddCookie(cookie)
+	svcRec := httptest.NewRecorder()
+	h.ServeHTTP(svcRec, svcReq)
+	if svcRec.Code != http.StatusForbidden {
+		t.Fatalf("POST /api/v1/service dockerd start with enableContainers=false want 403, got %d (%s)", svcRec.Code, svcRec.Body.String())
+	}
+
+	// Polling helpers must short-circuit without touching the Docker socket.
+	if stats := a.fetchDockerStats(); len(stats) != 0 {
+		t.Fatalf("expected empty docker stats when disabled, got %+v", stats)
+	}
+	if list := (dockerBridge{a}).readDocker(); list != nil {
+		t.Fatalf("expected nil docker list when disabled, got %+v", list)
+	}
+	if dockerHits.Load() != 0 {
+		t.Fatalf("expected zero docker socket hits when disabled, got %d", dockerHits.Load())
+	}
+
+	// AI/MCP overview must omit dockerRunning/dockerTotal when disabled.
+	ov := (aiBackend{a}).Overview(context.Background())
+	if ov.DockerRunning != nil || ov.DockerTotal != nil {
+		t.Fatalf("expected nil Docker counts in overview, got running=%v total=%v", ov.DockerRunning, ov.DockerTotal)
+	}
+	rawOv, err := json.Marshal(ov)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(rawOv), "dockerRunning") || strings.Contains(string(rawOv), "dockerTotal") {
+		t.Fatalf("overview JSON must omit dockerRunning/dockerTotal when disabled: %s", string(rawOv))
+	}
+
+	// Non-container health endpoint remains reachable.
 	healthReq := httptest.NewRequest(http.MethodGet, "https://console.example/api/v1/health", nil)
 	healthReq.RemoteAddr = "127.0.0.1:50000"
 	healthReq.Host = "console.example"

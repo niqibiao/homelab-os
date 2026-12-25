@@ -51,8 +51,30 @@ test("ARCH01: zero unreachable files exist under src/ from main.tsx", () => {
     }
   }
 
-  const RETIRED_SHARED_STORAGE = new Set(["features/drive/StorageSambaSection.tsx"]);
-  const dead = all.filter((f) => !visited.has(f) && !RETIRED_SHARED_STORAGE.has(f.replace(/\\/g, "/")));
+  const RETIRED_OPTIONAL_MODULES = new Set([
+    "components/ContainerLogo.tsx",
+    "components/DriveActionDialog.tsx",
+    "components/DriveFileBrowser.tsx",
+    "components/tools/DockerDeep.tsx",
+    "components/tools/StorageDeepPanel.tsx",
+    "components/v5/DockerDriveV5.tsx",
+    "features/docker/DockerContainerDetail.tsx",
+    "features/docker/DockerContainerList.tsx",
+    "features/docker/DockerView.tsx",
+    "features/drive/DriveActionModals.tsx",
+    "features/drive/DriveEntryList.tsx",
+    "features/drive/DriveOverviewSection.tsx",
+    "features/drive/DrivePreviewModal.tsx",
+    "features/drive/DriveShared.tsx",
+    "features/drive/DriveToolbar.tsx",
+    "features/drive/driveTypes.ts",
+    "features/drive/DriveView.tsx",
+    "features/drive/StorageDiskSection.tsx",
+    "features/drive/StorageSambaSection.tsx",
+    "features/drive/useDriveBrowser.ts",
+    "features/drive/useDriveKeyboard.ts",
+  ]);
+  const dead = all.filter((f) => !visited.has(f) && !RETIRED_OPTIONAL_MODULES.has(f.replace(/\\/g, "/")));
   assert.deepEqual(dead, [], `Found unreachable dead files in src/: ${dead.join(", ")}`);
 });
 

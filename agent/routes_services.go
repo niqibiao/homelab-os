@@ -403,11 +403,17 @@ func (b aiBackend) Overview(_ context.Context) mcp.OverviewSummary {
 			wanPortDown = true
 		}
 	}
-	dockerRunning := 0
-	for _, d := range dockers {
-		if strings.HasPrefix(strings.ToLower(d.Status), "up") || strings.EqualFold(d.Status, "running") {
-			dockerRunning++
+	var dockerRunningPtr, dockerTotalPtr *int
+	if a.siteConfig().ContainersEnabled() {
+		dockerRunning := 0
+		for _, d := range dockers {
+			if strings.HasPrefix(strings.ToLower(d.Status), "up") || strings.EqualFold(d.Status, "running") {
+				dockerRunning++
+			}
 		}
+		total := len(dockers)
+		dockerRunningPtr = &dockerRunning
+		dockerTotalPtr = &total
 	}
 	activeControls := 0
 	if a.sub.ctl != nil && a.sub.ctl.run != nil {
@@ -438,8 +444,8 @@ func (b aiBackend) Overview(_ context.Context) mcp.OverviewSummary {
 		TotalDevices:    len(clients),
 		ActiveControls:  activeControls,
 		ServiceCount:    svcTotal,
-		DockerRunning:   dockerRunning,
-		DockerTotal:     len(dockers),
+		DockerRunning:   dockerRunningPtr,
+		DockerTotal:     dockerTotalPtr,
 		TailscaleOnline: ts.Online,
 		TailscalePeers:  ts.DirectPeers + ts.RelayPeers,
 		MihomoOnline:    mihomoOnline,

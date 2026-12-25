@@ -101,9 +101,11 @@ All optional. Without them the agent picks a nearby server and the UI lists ever
 | `proxyView.hiddenGroups` | `string[]` | Helper groups folded away from the main list. |
 | `proxyView.nodeProviders` | `object` | Word in a node name mapped to the hosting provider shown next to it. |
 
-### 9. Containers (`containers`)
+### 9. Containers Switch & Metadata (`enableContainers`, `containers`)
 
-Map of container name to `{ "role", "webUrl" }`: a short description and the address its "open" button uses.
+Container management and inspection endpoints (`/api/v1/docker/*`, `/api/v1/containers/*`, `/api/v1/tools/docker/*`, and `/api/v1/tools/caddy/routes`), `dockerd` control via `/api/v1/service`, and background local Docker socket polling are disabled by default (`enableContainers: false`). When disabled, those endpoints return `HTTP 404 Not Found` even for authenticated admin sessions.
+
+`containers` maps a container name to `{ "role", "webUrl" }`: a short description and the address its "open" button uses when `enableContainers` is explicitly set to `true`.
 
 ### 10. Rescue Interface (`escapeInterface`)
 
@@ -186,7 +188,8 @@ When `<DataDir>/site.json` does not exist:
 3. `IsLANHostIP` returns `false` (blocking port-forward/static-DHCP LAN targets until `lanSubnet` is configured).
 4. `IsAllowedHost` allows **only** loopback (`127.0.0.1`, `localhost`, `::1`) to prevent DNS rebinding.
 5. `enableSharedStorage` defaults to `false` (all shared storage, Samba share, and HDD spin-down/wake routes return `HTTP 404`). `drive.RootsFromSite` returns an empty slice, and `validateSambaPath` rejects all paths until `storageMounts` or `driveRoots` is configured.
-6. **Router protection stays active**: in `prepareRouter`, if `site.json` is missing or omits `storageMounts.routerDataDir` on an installed router (detected via `HOMELAB_ROUTER_MODE=1`, `/etc/openwrt_release`, or `-data` matching `/etc/init.d/homelab-agent`), the agent binds `routerDataDir` to `-data` and emits a loud `WARN` log so cgroup limits, guardian recovery, and policy6 enforcement never silently turn off.
+6. `enableContainers` defaults to `false` (all Docker/container and Caddy route-inspection endpoints return `HTTP 404`, `dockerd` control is rejected, and background Docker socket polling is disabled).
+7. **Router protection stays active**: in `prepareRouter`, if `site.json` is missing or omits `storageMounts.routerDataDir` on an installed router (detected via `HOMELAB_ROUTER_MODE=1`, `/etc/openwrt_release`, or `-data` matching `/etc/init.d/homelab-agent`), the agent binds `routerDataDir` to `-data` and emits a loud `WARN` log so cgroup limits, guardian recovery, and policy6 enforcement never silently turn off.
 
 ### Corrupt `site.json`
 

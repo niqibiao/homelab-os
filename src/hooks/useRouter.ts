@@ -33,7 +33,6 @@ const VALID_MODULES: readonly V5Module[] = [
   "policy",
   "console",
   "speed",
-  "docker",
   "settings",
 ];
 
@@ -47,7 +46,6 @@ const DEFAULT_TABS: Record<V5Module, string> = {
   policy: "zones",
   console: "main",
   speed: "wan",
-  docker: "main",
   settings: "main",
 };
 
@@ -61,7 +59,6 @@ const VALID_TABS: Record<V5Module, readonly string[]> = {
   policy: ["zones", "unified", "device"] satisfies readonly PolicySubTab[],
   console: ["main"],
   speed: ["wan", "lan", "proxy"] satisfies readonly SpeedMode[],
-  docker: ["main"],
   // "main" is the index on phones and the first section on desktop.
   settings: ["main", "firewall", "wan", "lan", "dns", "portforward", "ddns", "vpn", "sqm", "crontab", "ai", "system"] satisfies readonly ("main" | SettingKey)[],
 };
@@ -86,7 +83,7 @@ export function parseRouteFromUrl(pathname: string, search: string, hash: string
 
   // Primary clean pathname: /overview, /clients, /hardware, /proxy, etc.
   const seg = pathname.replace(/^\/+|\/+$/g, "").split("/")[0]?.toLowerCase() ?? "";
-  if (seg === "drive") {
+  if (seg === "drive" || seg === "docker" || seg === "containers") {
     return { module: "overview", tab: DEFAULT_TABS.overview, clientId: null, policyMac: "" };
   }
   if (VALID_MODULES.includes(seg as V5Module)) {
@@ -100,7 +97,14 @@ export function parseRouteFromUrl(pathname: string, search: string, hash: string
 
   // Legacy hash shortcuts (#speed, #proxy, #/hardware, #policy, #console, #network)
   const hashSeg = hash.replace(/^#\/?/, "").toLowerCase();
-  if (hashSeg === "drive" || hashSeg.startsWith("drive/")) {
+  if (
+    hashSeg === "drive" ||
+    hashSeg.startsWith("drive/") ||
+    hashSeg === "docker" ||
+    hashSeg.startsWith("docker/") ||
+    hashSeg === "containers" ||
+    hashSeg.startsWith("containers/")
+  ) {
     return { module: "overview", tab: DEFAULT_TABS.overview, clientId: null, policyMac: "" };
   }
   if (hashSeg) {

@@ -721,7 +721,6 @@ test("DOM11: OverviewV5 wrapped in ErrorBoundary survives malformed activeApps: 
           onOpenRadio: noop,
           onOpenProxy: noop,
           onOpenSpeed: noop,
-          onOpenDocker: noop,
           onOpenEvents: noop,
         }),
       ),

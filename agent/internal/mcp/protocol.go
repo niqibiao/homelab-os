@@ -75,8 +75,8 @@ type OverviewSummary struct {
 	TotalDevices    int      `json:"totalDevices"`
 	ActiveControls  int      `json:"activeControls"`
 	ServiceCount    int      `json:"registeredServices"`
-	DockerRunning   int      `json:"dockerRunning"`
-	DockerTotal     int      `json:"dockerTotal"`
+	DockerRunning   *int     `json:"dockerRunning,omitempty"`
+	DockerTotal     *int     `json:"dockerTotal,omitempty"`
 	TailscaleOnline bool     `json:"tailscaleOnline"`
 	TailscalePeers  int      `json:"tailscalePeers"`
 	MihomoOnline    bool     `json:"mihomoOnline"`

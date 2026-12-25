@@ -19,6 +19,9 @@ type dockerRoutes struct{ a *Agent }
 func (h dockerRoutes) register(mux *http.ServeMux) {
 	a := h.a
 	mux.HandleFunc("/api/v1/docker/", func(w http.ResponseWriter, r *http.Request) {
+		if !requireContainers(w, a.siteConfig()) {
+			return
+		}
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/docker/"), "/")
 		if len(parts) != 2 {
 			writeAPIError(w, http.StatusBadRequest, httpx.CodeBadRequest, "bad path")

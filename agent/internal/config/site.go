@@ -79,6 +79,10 @@ type SiteConfig struct {
 	// EnableSharedStorage enables file browser (/api/v1/files/*), Samba share management,
 	// and external disk spin-down/wake APIs. Defaults to false (fail-closed 404).
 	EnableSharedStorage bool                `json:"enableSharedStorage,omitempty"`
+	// EnableContainers enables Docker container management/inspection APIs (/api/v1/docker/*,
+	// /api/v1/containers/*, /api/v1/tools/docker/*, /api/v1/tools/caddy/routes) and background
+	// Docker socket polling. Defaults to false (fail-closed 404).
+	EnableContainers    bool                `json:"enableContainers,omitempty"`
 	DriveRoots          []DriveRoot         `json:"driveRoots,omitempty"`
 	StorageMounts       StorageMountsConfig `json:"storageMounts,omitempty"`
 	HARecorderDB     string                 `json:"haRecorderDb,omitempty"`

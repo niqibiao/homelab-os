@@ -7,7 +7,6 @@ import {
   IconBell as Bell,
   IconChevronRight as ChevronRight,
   IconClock as Clock,
-  IconContainer as Box,
   IconCpu as Cpu,
   IconTimeMachine as TimeMachine,
   IconRadio as Radio,
@@ -26,7 +25,6 @@ function isAbortError(err: unknown): boolean {
 
 const selectConsoleSlice = (s: TelemetryState) => ({
   ports: s.snap.ports,
-  docker: s.snap.docker,
   tempC: s.snap.router.tempC,
   ispPeakMbps: s.snap.router.ispPeakMbps,
   clients: s.snap.clients,
@@ -42,7 +40,6 @@ export type ConsoleDestination =
   | "policy-device"
   | "policy-zones"
   | "timeline"
-  | "docker"
   | "settings";
 
 interface MobileConsoleV6Props {
@@ -120,7 +117,6 @@ interface ConsoleListRow {
 export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsoleV6Props) {
   const storeSlice = useTelemetrySlice(selectConsoleSlice, shallowEqual);
   const ports = snap ? snap.ports : storeSlice.ports;
-  const docker = snap ? snap.docker : storeSlice.docker;
   const tempC = snap ? snap.router.tempC : storeSlice.tempC;
   const ispPeakMbps = snap ? snap.router.ispPeakMbps : storeSlice.ispPeakMbps;
   const clients = snap ? snap.clients : storeSlice.clients;
@@ -131,7 +127,6 @@ export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsol
     systemEvents.filter((e) => e.severity === "warning" || e.severity === "critical").length;
 
   const upPorts = ports.filter((p) => p.status !== "down").length;
-  const runningDocker = docker.filter((d) => d.status === "running").length;
   const tempStr = typeof tempC === "number" && tempC > 0 ? `${Math.round(tempC)}°C` : "";
   const wirelessCount = clients.filter((c) => c.online && c.band !== "wired").length;
 
@@ -193,13 +188,6 @@ export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsol
       title: tr("时光机"),
       tileCls: "bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]",
       icon: <TimeMachine size={17} strokeWidth={1.85} variant="line-duo" />,
-    },
-    {
-      dest: "docker",
-      title: tr("容器服务"),
-      value: docker.length > 0 ? `${runningDocker}/${docker.length}` : undefined,
-      tileCls: "bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]",
-      icon: <Box size={17} strokeWidth={1.85} variant="line-duo" />,
     },
     {
       dest: "settings",

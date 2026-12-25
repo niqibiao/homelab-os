@@ -210,6 +210,24 @@ func requireSharedStorage(w http.ResponseWriter, site *config.SiteConfig) bool {
 	return false
 }
 
+// isContainersPath reports whether p belongs to the Docker / container management and inspection surface.
+func isContainersPath(p string) bool {
+	if p == "/api/v1/docker" || strings.HasPrefix(p, "/api/v1/docker/") ||
+		p == "/api/v1/containers" || strings.HasPrefix(p, "/api/v1/containers/") ||
+		p == "/api/v1/tools/docker" || strings.HasPrefix(p, "/api/v1/tools/docker/") {
+		return true
+	}
+	return p == "/api/v1/tools/caddy/routes"
+}
+
+func requireContainers(w http.ResponseWriter, site *config.SiteConfig) bool {
+	if site.ContainersEnabled() {
+		return true
+	}
+	writeAPIError(w, http.StatusNotFound, httpx.CodeNotFound, "not found")
+	return false
+}
+
 func securityMiddleware(next http.Handler) http.Handler {
 	return securityMiddlewareWithAuth(nil, next)
 }
@@ -258,6 +276,10 @@ func securityMiddlewareWithAuth(authMgr *auth.Manager, next http.Handler) http.H
 			return
 		}
 		if !site.SharedStorageEnabled() && isSharedStoragePath(r.URL.Path) {
+			writeAPIError(w, http.StatusNotFound, httpx.CodeNotFound, "not found")
+			return
+		}
+		if !site.ContainersEnabled() && isContainersPath(r.URL.Path) {
 			writeAPIError(w, http.StatusNotFound, httpx.CodeNotFound, "not found")
 			return
 		}
