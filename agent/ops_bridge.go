@@ -249,7 +249,12 @@ func (o opsBridge) fetchMihomoRuleProviders() []MihomoRuleProvider { return o.a.
 func (o opsBridge) refreshMihomoMeta(force bool)                   { o.a.oh().MRefresh(force) }
 func (o opsBridge) readMihomoCached() MihomoTelemetry              { return o.a.oh().MRead() }
 func (o opsBridge) handleConntrack(w rw, r rq)                     { o.a.ohWithClients().CT(w, r) }
-func (o opsBridge) handleSambaSessions(w rw, r rq)                 { o.a.ohWithClients().Samba(w, r) }
+func (o opsBridge) handleSambaSessions(w rw, r rq) {
+	if !requireSharedStorage(w, o.a.siteConfig()) {
+		return
+	}
+	o.a.ohWithClients().Samba(w, r)
+}
 func (o opsBridge) handleTraceroute(w rw, r rq)                    { o.a.oh().Trace(w, r) }
 func (o opsBridge) handleMDNS(w rw, r rq)                          { o.a.ohWithClients().MDNS(w, r) }
 func (o opsBridge) handleCapture(w rw, r rq)                       { o.a.ohWithClients().Cap(w, r) }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homelab-agent/internal/config"
 	"homelab-agent/internal/safeops"
 	"io"
 	"net"
@@ -326,6 +327,7 @@ func TestConntrackPagesShareOneBoundedRead(t *testing.T) {
 	conntrackPathForTools = path
 	localAddrsForTools = func() map[string]bool { return map[string]bool{"192.0.2.1": true} }
 	a, _, mux := toolAgent(t)
+	a.life.site = &config.SiteConfig{EnableSharedStorage: true}
 	tools := a.toolbox()
 	total := func(url string) float64 {
 		rr := call(mux, "GET", url, "", "")

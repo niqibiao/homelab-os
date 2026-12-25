@@ -25,7 +25,6 @@ interface OverviewV5Props {
   onOpenPolicy?: () => void;
   onOpenSpeed: () => void;
   onOpenDocker: () => void;
-  onOpenDrive: () => void;
   onOpenEvents: () => void;
 }
 

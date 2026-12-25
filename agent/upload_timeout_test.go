@@ -66,7 +66,8 @@ func (sr *stallingReader) Read(p []byte) (int, error) {
 }
 
 func TestSlowUploadSurvivesReadTimeoutAndStalledPostFails(t *testing.T) {
-	installTestSite(t)
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	origRoots, origRename, origIdle := allowedDriveRoots, fileRenameNoReplace, uploadReadIdleTimeout
 	t.Cleanup(func() {
 		allowedDriveRoots = origRoots
@@ -88,6 +89,7 @@ func TestSlowUploadSurvivesReadTimeoutAndStalledPostFails(t *testing.T) {
 	a := &Agent{
 		life: agentLifecycle{
 			cfg:    Config{DataDir: t.TempDir()},
+			site:   site,
 			ctx:    ctx,
 			cancel: cancel,
 		},

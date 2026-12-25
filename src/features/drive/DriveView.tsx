@@ -6,7 +6,6 @@ import { fmtGb, isValidNum } from "../../lib/format";
 import { IconSearch as Search } from "../../components/v5/KubaiIcons";
 import { DriveFileBrowser } from "../../components/DriveFileBrowser";
 import { StorageDeepPanel } from "../../components/tools/StorageDeepPanel";
-import { getJSON } from "../../components/tools/toolsApi";
 import { MobileGlassHeader, OutlineSeg } from "../../components/v5/UniFiPrimitives";
 import {
   DesktopDriveBayGrid,
@@ -14,11 +13,9 @@ import {
   getDriveRootKey,
   isSystemOverlayDrive,
   MobileDriveSelector,
-  type HdIdleSummary,
 } from "./DriveOverviewSection";
 
 const selectStorage = (s: TelemetryState) => s.snap.storage;
-const selectGatewayIp = (s: TelemetryState) => s.snap.router.gatewayIp;
 
 function useDataDrives(snap?: NetworkSnapshot): StorageDrive[] {
   const storeStorage = useTelemetrySlice(selectStorage);
@@ -50,13 +47,11 @@ function DriveFilesRootSwitcher({
 function DriveUsageTelemetrySection({
   snap,
   usageRoot,
-  hdIdle,
   onSelectUsageRoot,
   onOpenDriveFiles,
 }: {
   snap?: NetworkSnapshot;
   usageRoot: "nvme" | "sata";
-  hdIdle: HdIdleSummary | null;
   onSelectUsageRoot: (root: "nvme" | "sata") => void;
   onOpenDriveFiles: (d: StorageDrive) => void;
 }) {
@@ -124,7 +119,7 @@ function DriveUsageTelemetrySection({
         drives={dataDrives}
         usageRoot={usageRoot}
         diskIoHistory={diskIoHistory}
-        hdIdle={hdIdle}
+        hdIdle={null}
         onSelectUsageRoot={onSelectUsageRoot}
         onOpenDriveFiles={onOpenDriveFiles}
       />
@@ -132,44 +127,7 @@ function DriveUsageTelemetrySection({
   );
 }
 
-function DriveSambaMountBar({ snap }: { snap?: NetworkSnapshot }) {
-  const storeGatewayIp = useTelemetrySlice(selectGatewayIp);
-  const gatewayIp = snap ? snap.router.gatewayIp : storeGatewayIp;
-  const [copiedCmd, setCopiedCmd] = useState(false);
-  const smbHost = gatewayIp || (typeof window !== "undefined" ? window.location.hostname : "homelab.local");
-  const finderCmd = `open smb://${smbHost}`;
-
-  return (
-    <div className="u5-m-card mt-auto flex flex-wrap items-center justify-between gap-2 p-4 text-[length:var(--u5-fs-sm)] md:!rounded-none md:!border-0 md:!border-t md:!border-[var(--u5-hairline)] md:!bg-transparent md:px-0 md:pb-0 md:pt-4 md:!shadow-none">
-      <div className="flex items-center gap-2.5">
-        <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--u5-blue)] text-[length:var(--u5-fs-xs)] font-bold text-white">
-          i
-        </span>
-        <div>
-          <div className="font-medium text-[var(--u5-ink)]">{tr("Finder 挂载")}</div>
-          <div className="u5-mono text-[length:var(--u5-fs-sm)] text-[var(--u5-ink-3)]">{finderCmd}</div>
-        </div>
-      </div>
-      <button
-        type="button"
-        onClick={() => {
-          try {
-            void navigator.clipboard.writeText(finderCmd);
-            setCopiedCmd(true);
-            window.setTimeout(() => setCopiedCmd(false), 1800);
-          } catch (err) {
-            console.warn("Failed to copy Finder mount command", err);
-          }
-        }}
-        className="text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-blue)] hover:underline"
-      >
-        {copiedCmd ? tr("已复制命令") : tr("复制命令")}
-      </button>
-    </div>
-  );
-}
-
-export type DriveSection = "usage" | "files" | "wake" | "smart" | "samba";
+export type DriveSection = "usage" | "files" | "smart";
 
 export interface DriveV5Props {
   section: DriveSection;
@@ -181,19 +139,6 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
   const dataDrives = useDataDrives(snap);
   const [usageRoot, setUsageRoot] = useState<"nvme" | "sata">("nvme");
   const [fileRoot, setFileRoot] = useState<"nvme" | "sata">("nvme");
-  const [hdIdle, setHdIdle] = useState<HdIdleSummary | null>(null);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    getJSON<HdIdleSummary>("/api/v1/system/hd-idle", ctrl.signal)
-      .then((res) => {
-        if (!ctrl.signal.aborted) setHdIdle(res);
-      })
-      .catch((err) => {
-        if (!ctrl.signal.aborted) console.warn("Failed to load hd-idle summary", err);
-      });
-    return () => ctrl.abort();
-  }, []);
 
   const syncFileRoot = useCallback((root: string) => {
     if (root === "nvme" || root === "sata") setFileRoot(root);
@@ -213,9 +158,7 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
             [
               { id: "usage", label: tr("概览与空间") },
               { id: "files", label: tr("在线文件管理") },
-              { id: "wake", label: tr("休眠与唤醒") },
               { id: "smart", label: tr("SMART 健康") },
-              { id: "samba", label: tr("SMBv3 共享") },
             ] as const
           ).map((item) => (
             <button
@@ -253,9 +196,7 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
             options={[
               { id: "usage", label: tr("概览") },
               { id: "files", label: tr("文件") },
-              { id: "wake", label: tr("休眠##页签") },
               { id: "smart", label: "SMART" },
-              { id: "samba", label: tr("共享") },
             ]}
           />
         </div>
@@ -266,7 +207,6 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
               <DriveUsageTelemetrySection
                 snap={snap}
                 usageRoot={usageRoot}
-                hdIdle={hdIdle}
                 onSelectUsageRoot={setUsageRoot}
                 onOpenDriveFiles={openDriveFiles}
               />
@@ -298,15 +238,6 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
             </div>
           )}
 
-          {section === "wake" && (
-            <section className="u5-m-card flex flex-col gap-3 p-4 md:!rounded-none md:!border-0 md:!bg-transparent md:p-0 md:!shadow-none">
-              <div className="flex items-baseline gap-2.5">
-                <span className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("休眠与唤醒")}</span>
-              </div>
-              <StorageDeepPanel activeSection="wake" />
-            </section>
-          )}
-
           {section === "smart" && (
             <section className="u5-m-card flex flex-col gap-3 p-4 md:!rounded-none md:!border-0 md:!bg-transparent md:p-0 md:!shadow-none">
               <div className="flex items-baseline gap-2.5">
@@ -314,19 +245,6 @@ export function DriveV5({ snap, section, onSelectSection }: DriveV5Props) {
               </div>
               <StorageDeepPanel activeSection="smart" />
             </section>
-          )}
-
-          {section === "samba" && (
-            <div className="flex flex-1 flex-col gap-4 md:gap-5">
-              <section className="u5-m-card flex flex-col gap-3 p-4 md:!rounded-none md:!border-0 md:!bg-transparent md:p-0 md:!shadow-none">
-                <div className="flex items-baseline gap-2.5">
-                  <span className="text-[length:var(--u5-fs-md)] font-semibold text-[var(--u5-ink)]">{tr("SMBv3 共享")}</span>
-                </div>
-                <StorageDeepPanel activeSection="samba" />
-              </section>
-
-              <DriveSambaMountBar snap={snap} />
-            </div>
           )}
         </div>
       </main>

@@ -47,7 +47,6 @@ export interface OverviewDesktopProps {
   onOpenPolicy?: () => void;
   onOpenSpeed: () => void;
   onOpenDocker: () => void;
-  onOpenDrive: () => void;
   onOpenEvents: () => void;
 }
 
@@ -90,7 +89,6 @@ export function OverviewDesktop({
   onOpenPolicy,
   onOpenSpeed,
   onOpenDocker,
-  onOpenDrive,
   onOpenEvents,
 }: OverviewDesktopProps) {
   return (
@@ -115,7 +113,6 @@ export function OverviewDesktop({
         onOpenDocker={onOpenDocker}
         onOpenProxy={onOpenProxy}
         onOpenSpeed={onOpenSpeed}
-        onOpenDrive={onOpenDrive}
         onOpenEvents={onOpenEvents}
       />
 

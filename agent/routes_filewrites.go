@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"homelab-agent/internal/config"
 	"homelab-agent/internal/drive"
 	"homelab-agent/internal/httpx"
 	"io"
@@ -79,6 +80,7 @@ var fileRenameNoReplace = renameNoReplace
 type fileWritesDeps interface {
 	Confirmed(r *http.Request, op, target string) bool
 	RecordAudit(kind, level, summary string, fields map[string]string)
+	SiteConfig() *config.SiteConfig
 }
 
 type agentFileWritesDeps struct{ a *Agent }
@@ -89,6 +91,10 @@ func (d agentFileWritesDeps) Confirmed(r *http.Request, op, target string) bool 
 
 func (d agentFileWritesDeps) RecordAudit(kind, level, summary string, fields map[string]string) {
 	d.a.recordAudit(kind, level, summary, fields)
+}
+
+func (d agentFileWritesDeps) SiteConfig() *config.SiteConfig {
+	return d.a.siteConfig()
 }
 
 type fileWritesRoutes struct{ deps fileWritesDeps }
@@ -113,6 +119,9 @@ func pinDriveDir(w http.ResponseWriter, base, dir string) (string, func(), bool)
 }
 
 func (h fileWritesRoutes) handleFilesBatchRename(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -302,6 +311,9 @@ func executeTwoPhaseRename(realDir string, ops []batchRenameOp) (int, bool, stri
 }
 
 func (h fileWritesRoutes) handleFilesDelete(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -425,6 +437,9 @@ func collectDeleteTargets(root driveFileRoot, realBase, realDir string, names []
 }
 
 func (h fileWritesRoutes) handleFilesMkdir(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -488,6 +503,9 @@ func (h fileWritesRoutes) handleFilesMkdir(w http.ResponseWriter, r *http.Reques
 }
 
 func (h fileWritesRoutes) handleFilesMove(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -614,6 +632,9 @@ func collectMoveOps(root driveFileRoot, realBase, realFrom, realTo, cleanFrom, c
 }
 
 func (h fileWritesRoutes) handleFilesUpload(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	if r.Method != http.MethodPost {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return

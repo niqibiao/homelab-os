@@ -9,7 +9,6 @@ import {
   IconClock as Clock,
   IconContainer as Box,
   IconCpu as Cpu,
-  IconHardDrive as HardDrive,
   IconTimeMachine as TimeMachine,
   IconRadio as Radio,
   IconSearch as Search,
@@ -31,7 +30,6 @@ const selectConsoleSlice = (s: TelemetryState) => ({
   tempC: s.snap.router.tempC,
   ispPeakMbps: s.snap.router.ispPeakMbps,
   clients: s.snap.clients,
-  storage: s.snap.storage,
   apNodes: s.snap.apNodes,
   systemEvents: s.snap.systemEvents,
 });
@@ -45,7 +43,6 @@ export type ConsoleDestination =
   | "policy-zones"
   | "timeline"
   | "docker"
-  | "drive"
   | "settings";
 
 interface MobileConsoleV6Props {
@@ -127,7 +124,6 @@ export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsol
   const tempC = snap ? snap.router.tempC : storeSlice.tempC;
   const ispPeakMbps = snap ? snap.router.ispPeakMbps : storeSlice.ispPeakMbps;
   const clients = snap ? snap.clients : storeSlice.clients;
-  const storage = snap ? snap.storage : storeSlice.storage;
   const apNodes = snap ? snap.apNodes : storeSlice.apNodes;
   const systemEvents = snap ? snap.systemEvents : storeSlice.systemEvents;
   const resolvedUnreadAlarms =
@@ -138,12 +134,6 @@ export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsol
   const runningDocker = docker.filter((d) => d.status === "running").length;
   const tempStr = typeof tempC === "number" && tempC > 0 ? `${Math.round(tempC)}°C` : "";
   const wirelessCount = clients.filter((c) => c.online && c.band !== "wired").length;
-  const storageUsedPct = (() => {
-    const dataDrives = storage.filter((d) => !d.mountPoint || d.mountPoint !== "/");
-    const total = dataDrives.reduce((s, d) => s + (d.totalGb || 0), 0);
-    const used = dataDrives.reduce((s, d) => s + (d.usedGb || 0), 0);
-    return total > 0 ? `${Math.round((used / total) * 100)}%` : "";
-  })();
 
   const quickTiles: Array<{
     dest: ConsoleDestination;
@@ -210,13 +200,6 @@ export function MobileConsoleV6({ snap, unreadAlarms, onNavigate }: MobileConsol
       value: docker.length > 0 ? `${runningDocker}/${docker.length}` : undefined,
       tileCls: "bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]",
       icon: <Box size={17} strokeWidth={1.85} variant="line-duo" />,
-    },
-    {
-      dest: "drive",
-      title: tr("共享存储"),
-      value: storageUsedPct || undefined,
-      tileCls: "bg-[var(--u5-subtle)] text-[var(--u5-ink-2)]",
-      icon: <HardDrive size={17} strokeWidth={1.85} variant="line-duo" />,
     },
     {
       dest: "settings",

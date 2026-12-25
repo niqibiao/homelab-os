@@ -34,8 +34,9 @@ test("gateway panels are wired and free of middle-dot characters", () => {
   assert.match(settings, /<PortForwardPanel/);
   assert.match(settings, /<CrontabPanel/);
   const storage = read("src/components/tools/StorageDeepPanel.tsx");
-  assert.match(storage, /\/api\/v1\/system\/hd-idle/);
-  assert.match(storage, /\/api\/v1\/system\/samba-shares/);
+  assert.doesNotMatch(storage, /\/api\/v1\/system\/hd-idle/);
+  assert.doesNotMatch(storage, /\/api\/v1\/system\/samba-shares/);
+  assert.doesNotMatch(storage, /"samba"|"wake"/);
 });
 
 test("topology canvas supports default hand-pan and trackpad pinch zoom, and logs wire ConnectionLogList", () => {

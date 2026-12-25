@@ -100,6 +100,8 @@ func (w *cancelWriter) Write(b []byte) (int, error) {
 func (w *cancelWriter) WriteString(s string) (int, error) { return w.Write([]byte(s)) }
 
 func TestDriveListingStreamsAndStops(t *testing.T) {
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	root, _ := testDrives(t)
 	for i := 0; i < 385; i++ {
 		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("photo-%03d.png", i)), nil, 0600); err != nil {
@@ -112,7 +114,7 @@ func TestDriveListingStreamsAndStops(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(root, "folder"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}}}
+	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}, site: site}}
 	h := a.routes()
 	path := "/api/v1/files/list?root=sata&path=/"
 	ctx, stop := context.WithCancel(t.Context())
@@ -329,8 +331,10 @@ func (b *blockingList) WriteString(s string) (int, error) {
 	return io.WriteString(b.ResponseRecorder, s)
 }
 func TestListConcurrencyCannotBlockHealth(t *testing.T) {
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	testDrives(t)
-	h := (&Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}}}).routes()
+	h := (&Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}, site: site}}).routes()
 	url := "/api/v1/files/list?root=sata&path=/"
 	entered, release, done := make(chan struct{}, 2), make(chan struct{}), make(chan struct{}, 2)
 	defer func() { close(release); <-done; <-done }()

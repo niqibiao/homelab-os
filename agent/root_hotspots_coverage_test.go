@@ -219,11 +219,13 @@ func rhcSetupMockSafeOps(t *testing.T, cfgMap map[string]string) *safeops.Store 
 // =============================================================================
 
 func TestHotspot_FileWrites_AllEndpointsAndRollbacks(t *testing.T) {
-	installTestSite(t)
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	sata, nvme := testDrives(t)
 	rhcInstallRenameShim(t, rhcRenameNoReplace)
 
 	a := rhcNewAgent(t, "")
+	a.life.site = site
 	h := a.routes()
 	const client = "192.0.2.50"
 
@@ -1498,8 +1500,10 @@ func TestHotspot_StreamsAndSpeedRoutes(t *testing.T) {
 // =============================================================================
 
 func TestHotspot_GatewayStorageAndDiag(t *testing.T) {
-	installTestSite(t)
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	a := rhcNewAgent(t, "")
+	a.life.site = site
 	mux := http.NewServeMux()
 	(gatewayOpsRoutes{deps: agentGatewayDeps{a}}).register(mux)
 
@@ -1895,9 +1899,11 @@ func TestHotspot_ProxyRoutesAndDelays(t *testing.T) {
 // =============================================================================
 
 func TestHotspot_StatusFilesStaticAndLookup(t *testing.T) {
-	installTestSite(t)
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
 	sata, _ := testDrives(t)
 	a := rhcNewAgent(t, "")
+	a.life.site = site
 	mux := http.NewServeMux()
 	(statusRoutes{a}).register(mux)
 	(filesRoutes{a}).register(mux)

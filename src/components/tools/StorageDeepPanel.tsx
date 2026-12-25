@@ -25,17 +25,10 @@ import {
   ROOTS,
   SmartSection,
   WakeList,
-  WakeSection,
   type DiskRoot,
 } from "../../features/drive/StorageDiskSection";
-import { SambaSection } from "../../features/drive/StorageSambaSection";
 
 export { WakeList };
-
-const STORAGE_ENDPOINTS = {
-  hdIdle: "/api/v1/system/hd-idle",
-  sambaShares: "/api/v1/system/samba-shares",
-} as const;
 
 const USAGE_PALETTE = [
   "var(--u5-blue)",
@@ -378,13 +371,11 @@ function UsageSection({
   );
 }
 
-export type StorageDeepSection = "usage" | "wake" | "smart" | "samba";
+export type StorageDeepSection = "usage" | "smart";
 
 const SECTIONS: Array<{ id: StorageDeepSection; label: string }> = [
   { id: "usage", label: tr("空间") },
-  { id: "wake", label: tr("唤醒") },
   { id: "smart", label: "SMART" },
-  { id: "samba", label: tr("共享") },
 ];
 
 /** Storage detail. Each section loads only while it is the one shown. */
@@ -417,9 +408,7 @@ export function StorageDeepPanel({
             mountPoint={mountPoint}
           />
         )}
-        {section === "wake" && <WakeSection hdIdleEndpoint={STORAGE_ENDPOINTS.hdIdle} />}
         {section === "smart" && <SmartSection />}
-        {section === "samba" && <SambaSection sharesEndpoint={STORAGE_ENDPOINTS.sambaShares} />}
       </div>
     );
   }
@@ -436,9 +425,7 @@ export function StorageDeepPanel({
       </div>
       <div className="p-3.5 md:p-4">
         {section === "usage" && <UsageSection />}
-        {section === "wake" && <WakeSection hdIdleEndpoint={STORAGE_ENDPOINTS.hdIdle} />}
         {section === "smart" && <SmartSection />}
-        {section === "samba" && <SambaSection sharesEndpoint={STORAGE_ENDPOINTS.sambaShares} />}
       </div>
     </section>
   );

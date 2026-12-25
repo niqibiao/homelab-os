@@ -68,6 +68,9 @@ func isHDIdleRunning() bool {
 type gatewayStorageRoutes struct{ deps gatewayRoutesDeps }
 
 func (h gatewayStorageRoutes) handleHDIdleGet(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	secs, err := h.deps.InventoryUCI(r.Context(), "hd-idle")
 	if err != nil {
 		writeJSON(w, hdIdleConfig{Available: false, Disk: defaultIdleDisk(), IdleMinutes: 10})
@@ -79,6 +82,9 @@ func (h gatewayStorageRoutes) handleHDIdleGet(w http.ResponseWriter, r *http.Req
 }
 
 func (h gatewayStorageRoutes) handleHDIdlePost(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	var req struct {
 		Enabled     bool `json:"enabled"`
 		IdleMinutes int  `json:"idleMinutes"`
@@ -398,6 +404,9 @@ func findSambaShare(existing []sambaShareItem, id string) (sambaShareItem, bool)
 }
 
 func (h gatewayStorageRoutes) handleSambaSharesGet(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	secs, err := h.deps.InventoryUCI(r.Context(), "samba4")
 	if err != nil {
 		writeAPIError(w, http.StatusServiceUnavailable, httpx.CodeServiceUnavailable, "Samba 配置读取失败")
@@ -407,6 +416,9 @@ func (h gatewayStorageRoutes) handleSambaSharesGet(w http.ResponseWriter, r *htt
 }
 
 func (h gatewayStorageRoutes) handleSambaSharesPost(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.deps.SiteConfig()) {
+		return
+	}
 	var req sambaShareReq
 	if err := decodeJSONBody(w, r, &req, 8192); err != nil {
 		writeDecodeJSONError(w, err, "请求参数格式错误")

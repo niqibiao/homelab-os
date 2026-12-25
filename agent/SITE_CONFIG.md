@@ -44,9 +44,11 @@ A synthetic template is provided in [site.example.json](site.example.json). Real
 
 Map of keyword/area name to `{ "roomId", "roomName", "order" }`. Longer keys are matched before shorter substrings when mapping Home Assistant entities to floorplan rooms.
 
-### 5. File Browser Roots (`driveRoots`)
+### 5. Shared Storage Switch & File Browser Roots (`enableSharedStorage`, `driveRoots`)
 
-Array of storage volumes exposed to the Drive API (`/api/v1/files/*`) and Samba path validation:
+Shared storage endpoints (`/api/v1/files/*`, `/api/v1/system/samba-shares`, `/api/v1/system/hd-idle`, `/api/v1/tools/storage/wake`, and `/api/v1/tools/storage/samba`) are disabled by default (`enableSharedStorage: false`). When disabled, requests return `HTTP 404 Not Found` even for authenticated admin sessions.
+
+`driveRoots` is the array of storage volumes exposed to the Drive API (`/api/v1/files/*`) and Samba path validation when `enableSharedStorage` is explicitly set to `true`:
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -140,7 +142,7 @@ When `<DataDir>/site.json` does not exist:
 2. `ContainsLANIP` trusts **only** loopback (`127.0.0.0/8`, `::1/128`) and Tailscale CGNAT (`100.64.0.0/10`) — never wildcard RFC 1918 subnets.
 3. `IsLANHostIP` returns `false` (blocking port-forward/static-DHCP LAN targets until `lanSubnet` is configured).
 4. `IsAllowedHost` allows **only** loopback (`127.0.0.1`, `localhost`, `::1`) to prevent DNS rebinding.
-5. `drive.RootsFromSite` returns an empty slice, and `validateSambaPath` rejects all paths until `storageMounts` or `driveRoots` is configured.
+5. `enableSharedStorage` defaults to `false` (all shared storage, Samba share, and HDD spin-down/wake routes return `HTTP 404`). `drive.RootsFromSite` returns an empty slice, and `validateSambaPath` rejects all paths until `storageMounts` or `driveRoots` is configured.
 6. **Router protection stays active**: in `prepareRouter`, if `site.json` is missing or omits `storageMounts.routerDataDir` on an installed router (detected via `HOMELAB_ROUTER_MODE=1`, `/etc/openwrt_release`, or `-data` matching `/etc/init.d/homelab-agent`), the agent binds `routerDataDir` to `-data` and emits a loud `WARN` log so cgroup limits, guardian recovery, and policy6 enforcement never silently turn off.
 
 ### Corrupt `site.json`

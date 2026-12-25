@@ -211,7 +211,6 @@ export interface OverviewWanSidebarProps {
   onOpenDocker: () => void;
   onOpenProxy: () => void;
   onOpenSpeed: () => void;
-  onOpenDrive: () => void;
   onOpenEvents: () => void;
 }
 
@@ -235,7 +234,6 @@ export function OverviewWanSection({
   onOpenDocker,
   onOpenProxy,
   onOpenSpeed,
-  onOpenDrive,
   onOpenEvents,
 }: OverviewWanSidebarProps) {
   const routingItems =
@@ -497,10 +495,10 @@ export function OverviewWanSection({
           </div>
           <div className="flex items-center justify-between gap-3 py-[2px]">
             <span className="shrink-0 whitespace-nowrap text-[var(--u5-ink-2)]">{tr("本地存储")}</span>
-            <button type="button" onClick={onOpenDrive} className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ink)] hover:text-[var(--u5-blue)]">
+            <span className="u5-mono whitespace-nowrap font-medium text-[var(--u5-ink)]">
               {nvmeDrive ? `NVMe ${typeof nvmeDrive.tempC === "number" && nvmeDrive.tempC > 0 ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}` : "-"}
               {sataDrive ? `  SATA ${sataDrive.state === "standby" ? tr("休眠") : typeof sataDrive.tempC === "number" && sataDrive.tempC > 0 ? `${Math.round(sataDrive.tempC)}°C` : "—"}` : ""}
-            </button>
+            </span>
           </div>
         </div>
       </section>

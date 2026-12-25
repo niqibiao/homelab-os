@@ -8,7 +8,6 @@ import {
   IconSpeed,
   IconGlobe,
   IconGrid,
-  IconHardDrive,
   IconLaptop,
   IconPause,
   IconPlay,
@@ -34,7 +33,6 @@ export type V5Module =
   | "policy"
   | "speed"
   | "docker"
-  | "drive"
   | "settings"
   | "console";
 
@@ -77,7 +75,6 @@ const RAIL_SERVICES: Array<{ id: V5Module; label: string; icon: React.ComponentT
   { id: "policy", label: tr("安全与策略"), icon: IconShieldCheck },
   { id: "speed", label: tr("网络测速"), icon: IconSpeed },
   { id: "docker", label: tr("容器服务"), icon: IconContainer },
-  { id: "drive", label: tr("共享存储"), icon: IconHardDrive },
 ];
 
 // Mobile 5-Icon Floating Bottom Dock: Overview | Hardware | Clients | Proxy | Console/Settings

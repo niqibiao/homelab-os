@@ -18,6 +18,9 @@ func TestDefaultNeutralConfig(t *testing.T) {
 	if len(cfg.APNodes) != 0 || len(cfg.InfraMACs) != 0 || len(cfg.RoomPresence) != 0 || len(cfg.DriveRoots) != 0 {
 		t.Fatalf("default config must have empty hardware/room/drive entries")
 	}
+	if cfg.EnableSharedStorage || cfg.SharedStorageEnabled() {
+		t.Fatal("default config must disable shared storage")
+	}
 	if cfg.SpeedNodeDisplayLabel() != DefaultSpeedNodeLabel {
 		t.Fatalf("speed label = %q, want %q", cfg.SpeedNodeDisplayLabel(), DefaultSpeedNodeLabel)
 	}
@@ -159,6 +162,7 @@ const fullSiteConfigFixtureJSON = `{
 	"driveRoots": [
 		{"key": "app", "label": "App Volume", "path": "/mnt/app", "filesystem": "ext4", "requireMount": true}
 	],
+	"enableSharedStorage": true,
 	"storageMounts": {
 		"primaryMount": "/mnt/app",
 		"secondaryMount": "/mnt/data",
@@ -254,6 +258,9 @@ func TestLoadFullSiteConfigAndHelpers(t *testing.T) {
 	if cfg.IsCorrupt() {
 		t.Fatal("valid site.json must not be marked corrupt")
 	}
+	if !cfg.EnableSharedStorage || !cfg.SharedStorageEnabled() {
+		t.Fatal("expected enableSharedStorage=true to be loaded")
+	}
 	if cfg.PrimaryStorageMount() != "/mnt/app" || cfg.SecondaryStorageMount() != "/mnt/data" || cfg.OverlayStorageMount() != "/overlay" {
 		t.Fatalf("storage mounts mismatch: %q %q %q", cfg.PrimaryStorageMount(), cfg.SecondaryStorageMount(), cfg.OverlayStorageMount())
 	}
@@ -306,7 +313,7 @@ func TestProbeTargetsArrayShorthandAndBlockBaseName(t *testing.T) {
 
 func TestNilSiteConfigSafe(t *testing.T) {
 	var s *SiteConfig
-	if s.IsCorrupt() || s.LANNet() != nil || s.LANBroadcastIPv4() != "" || s.IsPrivateDomain("a.b") || s.IsInfraMAC("02:00:00:00:00:01") {
+	if s.IsCorrupt() || s.SharedStorageEnabled() || s.LANNet() != nil || s.LANBroadcastIPv4() != "" || s.IsPrivateDomain("a.b") || s.IsInfraMAC("02:00:00:00:00:01") {
 		t.Fatal("nil receiver returned unexpected non-zero value")
 	}
 	if s.PrimaryStorageMount() != "" || s.SecondaryStorageMount() != "" || s.PrimaryBlockDevice() != "" ||

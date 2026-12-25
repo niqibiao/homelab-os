@@ -32,8 +32,9 @@ func testDrives(t *testing.T) (string, string) {
 
 func fileRequest(t *testing.T, endpoint, body string, status int) string {
 	t.Helper()
-	installTestSite(t)
-	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}}}
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
+	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}, site: site}}
 	r := httptest.NewRequest(http.MethodPost, "/api/v1/files/"+endpoint, strings.NewReader(body))
 	if strings.HasPrefix(endpoint, "upload?") {
 		buf := new(bytes.Buffer)
@@ -185,7 +186,9 @@ func TestDriveBlocksSecretReadsAndLists(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}}}
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
+	a := &Agent{life: agentLifecycle{cfg: Config{StaticDir: t.TempDir()}, site: site}}
 	h := a.routes()
 	get := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)

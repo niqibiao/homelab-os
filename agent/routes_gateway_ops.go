@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"homelab-agent/internal/config"
 	"homelab-agent/internal/httpx"
 	"homelab-agent/internal/safeops"
 	"net"
@@ -64,6 +65,7 @@ var (
 type gatewayRoutesDeps interface {
 	Confirmed(r *http.Request, op, target string) bool
 	RecordAudit(kind, level, summary string, fields map[string]string)
+	SiteConfig() *config.SiteConfig
 	UCIMu() *sync.Mutex
 	GatewayOps() *gatewayOpsState
 	OSVersion() string
@@ -80,6 +82,8 @@ func (d agentGatewayDeps) Confirmed(r *http.Request, op, target string) bool {
 func (d agentGatewayDeps) RecordAudit(kind, level, summary string, fields map[string]string) {
 	d.a.recordAudit(kind, level, summary, fields)
 }
+
+func (d agentGatewayDeps) SiteConfig() *config.SiteConfig { return d.a.siteConfig() }
 
 func (d agentGatewayDeps) UCIMu() *sync.Mutex { return &d.a.ops.uciMu }
 

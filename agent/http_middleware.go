@@ -187,6 +187,29 @@ func siteConfigCorrupt(site *config.SiteConfig) bool {
 	return site != nil && site.IsCorrupt()
 }
 
+// isSharedStoragePath reports whether p belongs to the shared storage, Samba, or HDD spin-down/wake surface.
+func isSharedStoragePath(p string) bool {
+	if p == "/api/v1/files" || strings.HasPrefix(p, "/api/v1/files/") {
+		return true
+	}
+	switch p {
+	case "/api/v1/system/samba-shares",
+		"/api/v1/system/hd-idle",
+		"/api/v1/tools/storage/wake",
+		"/api/v1/tools/storage/samba":
+		return true
+	}
+	return false
+}
+
+func requireSharedStorage(w http.ResponseWriter, site *config.SiteConfig) bool {
+	if site.SharedStorageEnabled() {
+		return true
+	}
+	writeAPIError(w, http.StatusNotFound, httpx.CodeNotFound, "not found")
+	return false
+}
+
 func securityMiddleware(next http.Handler) http.Handler {
 	return securityMiddlewareWithAuth(nil, next)
 }
@@ -232,6 +255,10 @@ func securityMiddlewareWithAuth(authMgr *auth.Manager, next http.Handler) http.H
 		isSpeedHost := site.IsSpeedHost(host)
 		if isSpeedHost && !isSpeedHostAllowed(r.Method, r.URL.Path) {
 			writeAPIError(w, http.StatusForbidden, httpx.CodeForbidden, "forbidden on speedtest host")
+			return
+		}
+		if !site.SharedStorageEnabled() && isSharedStoragePath(r.URL.Path) {
+			writeAPIError(w, http.StatusNotFound, httpx.CodeNotFound, "not found")
 			return
 		}
 

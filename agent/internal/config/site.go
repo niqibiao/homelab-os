@@ -76,8 +76,11 @@ type SiteConfig struct {
 	InfraMACs        []string               `json:"infraMacs,omitempty"`
 	InfraMACMasks    [][2]string            `json:"infraMacMasks,omitempty"`
 	RoomPresence     map[string]RoomMapping `json:"roomPresence,omitempty"`
-	DriveRoots       []DriveRoot            `json:"driveRoots,omitempty"`
-	StorageMounts    StorageMountsConfig    `json:"storageMounts,omitempty"`
+	// EnableSharedStorage enables file browser (/api/v1/files/*), Samba share management,
+	// and external disk spin-down/wake APIs. Defaults to false (fail-closed 404).
+	EnableSharedStorage bool                `json:"enableSharedStorage,omitempty"`
+	DriveRoots          []DriveRoot         `json:"driveRoots,omitempty"`
+	StorageMounts       StorageMountsConfig `json:"storageMounts,omitempty"`
 	HARecorderDB     string                 `json:"haRecorderDb,omitempty"`
 	HAStorage        string                 `json:"haStorageDir,omitempty"`
 	ProbeTargets     ProbeTargets           `json:"probeTargets,omitempty"`
@@ -123,6 +126,11 @@ var tailscaleCGNATNet = func() *net.IPNet {
 // IsCorrupt reports whether site.json existed on disk but could not be read or parsed.
 func (s *SiteConfig) IsCorrupt() bool {
 	return s != nil && s.Corrupt
+}
+
+// SharedStorageEnabled reports whether shared storage APIs (/api/v1/files/*, Samba shares, hd-idle/disk wake) are enabled.
+func (s *SiteConfig) SharedStorageEnabled() bool {
+	return s != nil && s.EnableSharedStorage
 }
 
 // Default returns a neutral SiteConfig containing no deployment-specific IPs, MACs, domains, or rooms.

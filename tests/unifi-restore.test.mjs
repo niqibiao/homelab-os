@@ -79,7 +79,7 @@ test("cold dashboard reads the current radio sample without refreshing the AP or
 test("phone pages render unified 5-icon Liquid Glass dock across all routes", async () => {
   const { UniFiShell } = await component("v5/UniFiShell");
   const snap = createLiveBaseSnapshot();
-  for (const activeModule of ["overview","clients","proxy","topology","console","speed","hardware","policy","docker","drive","settings"]) {
+  for (const activeModule of ["overview","clients","proxy","topology","console","speed","hardware","policy","docker","settings"]) {
     const html = render(UniFiShell, {
       snap, activeModule, tabs: [{ id: "main", label: "页面标题" }], activeTab: "main", children: "正文",
     });
@@ -94,6 +94,7 @@ test("phone pages render unified 5-icon Liquid Glass dock across all routes", as
   assert.match(hub, /u5-glass-btn/);
   assert.match(hub, />控制台</);
   assert.match(hub, /硬件与网口/);
+  assert.doesNotMatch(hub, /共享存储/);
   const app = read("src/App.tsx");
   const router = read("src/hooks/useRouter.ts");
   assert.doesNotMatch(app, /mobilePush|onMobileBack/);

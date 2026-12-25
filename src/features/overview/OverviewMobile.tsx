@@ -5,7 +5,6 @@ import {
   IconContainer as Container,
   IconCpu as Cpu,
   IconSpeed as Speed,
-  IconHardDrive as HardDrive,
   IconLaptop as Laptop,
   IconSearch as Search,
   IconTopology as Topology,
@@ -51,7 +50,6 @@ export interface OverviewMobileProps {
   onOpenProxy: () => void;
   onOpenSpeed: () => void;
   onOpenDocker: () => void;
-  onOpenDrive: () => void;
   onOpenEvents: () => void;
 }
 
@@ -81,13 +79,11 @@ export function OverviewMobile({
   onOpenProxy,
   onOpenSpeed,
   onOpenDocker,
-  onOpenDrive,
   onOpenEvents,
 }: OverviewMobileProps) {
   const shortcuts = [
     { id: "topo", label: tr("拓扑"), icon: Topology, onClick: onOpenTopology },
     { id: "docker", label: tr("容器"), icon: Container, onClick: onOpenDocker },
-    { id: "drive", label: tr("存储"), icon: HardDrive, onClick: onOpenDrive },
   ] as const;
 
   const isStale = snap.freshness === "stale";
@@ -243,7 +239,7 @@ export function OverviewMobile({
         <WifiSignalRuler dots={signalDots} compact />
       </section>
 
-      <section className="grid grid-cols-3 gap-2.5">
+      <section className="grid grid-cols-2 gap-2.5">
         {shortcuts.map((item) => {
           const Icon = item.icon;
           return (
@@ -300,16 +296,13 @@ export function OverviewMobile({
             <ChevronRight size={14} className="text-[var(--u5-ink-3)]" />
           </span>
         </button>
-        <button type="button" onClick={onOpenDrive} className="flex min-h-[48px] w-full items-center justify-between px-4 py-2.5 text-left active:bg-[var(--u5-hover)]">
+        <div className="flex min-h-[48px] items-center justify-between px-4 py-2.5">
           <span className="text-[var(--u5-ink)]">{tr("存储与运行时间")}</span>
-          <span className="u5-mono inline-flex items-center gap-1.5 text-[length:var(--u5-fs-base)] text-[var(--u5-ink-2)]">
-            <span>
-              {nvmeDrive?.tempC ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}
-              {sataDrive?.state === "standby" ? tr(" 休眠") : ""}  {fmtUptimeZh(snap.router.uptimeSec)}
-            </span>
-            <ChevronRight size={14} className="text-[var(--u5-ink-3)]" />
+          <span className="u5-mono text-[length:var(--u5-fs-base)] text-[var(--u5-ink-2)]">
+            {nvmeDrive?.tempC ? `${Math.round(nvmeDrive.tempC)}°C` : "—"}
+            {sataDrive?.state === "standby" ? tr(" 休眠") : ""}  {fmtUptimeZh(snap.router.uptimeSec)}
           </span>
-        </button>
+        </div>
       </section>
     </div>
   );

@@ -35,6 +35,9 @@ func (h filesRoutes) register(mux *http.ServeMux) {
 }
 
 func (h filesRoutes) handleFilesRoots(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.a.siteConfig()) {
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -87,6 +90,9 @@ func buildDriveListEntry(de os.DirEntry, root driveFileRoot, realBase, realTarge
 }
 
 func (h filesRoutes) handleFilesList(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.a.siteConfig()) {
+		return
+	}
 	if r.Method != http.MethodGet {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return
@@ -187,6 +193,9 @@ func (h filesRoutes) handleFilesList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h filesRoutes) handleFilesRaw(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.a.siteConfig()) {
+		return
+	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		writeAPIError(w, http.StatusMethodNotAllowed, httpx.CodeMethodNotAllowed, "method not allowed")
 		return

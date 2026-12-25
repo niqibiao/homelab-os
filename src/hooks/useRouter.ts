@@ -14,7 +14,6 @@ import type { ProxySubTab } from "../components/v5/ProxyV5";
 import type { PolicySubTab } from "../components/v5/PolicyV5";
 import type { SpeedMode } from "../components/v5/SpeedV5";
 import type { SettingKey } from "../features/settings/SettingsNavConfig";
-import type { DriveSection } from "../features/drive/DriveView";
 
 export interface AppRoute {
   module: V5Module;
@@ -35,7 +34,6 @@ const VALID_MODULES: readonly V5Module[] = [
   "console",
   "speed",
   "docker",
-  "drive",
   "settings",
 ];
 
@@ -50,7 +48,6 @@ const DEFAULT_TABS: Record<V5Module, string> = {
   console: "main",
   speed: "wan",
   docker: "main",
-  drive: "usage",
   settings: "main",
 };
 
@@ -65,7 +62,6 @@ const VALID_TABS: Record<V5Module, readonly string[]> = {
   console: ["main"],
   speed: ["wan", "lan", "proxy"] satisfies readonly SpeedMode[],
   docker: ["main"],
-  drive: ["usage", "files", "wake", "smart", "samba"] satisfies readonly DriveSection[],
   // "main" is the index on phones and the first section on desktop.
   settings: ["main", "firewall", "wan", "lan", "dns", "portforward", "ddns", "vpn", "sqm", "crontab", "ai", "system"] satisfies readonly ("main" | SettingKey)[],
 };
@@ -90,6 +86,9 @@ export function parseRouteFromUrl(pathname: string, search: string, hash: string
 
   // Primary clean pathname: /overview, /clients, /hardware, /proxy, etc.
   const seg = pathname.replace(/^\/+|\/+$/g, "").split("/")[0]?.toLowerCase() ?? "";
+  if (seg === "drive") {
+    return { module: "overview", tab: DEFAULT_TABS.overview, clientId: null, policyMac: "" };
+  }
   if (VALID_MODULES.includes(seg as V5Module)) {
     const mod = seg as V5Module;
     // The connection log used to be a tab of the clients page.
@@ -101,6 +100,9 @@ export function parseRouteFromUrl(pathname: string, search: string, hash: string
 
   // Legacy hash shortcuts (#speed, #proxy, #/hardware, #policy, #console, #network)
   const hashSeg = hash.replace(/^#\/?/, "").toLowerCase();
+  if (hashSeg === "drive" || hashSeg.startsWith("drive/")) {
+    return { module: "overview", tab: DEFAULT_TABS.overview, clientId: null, policyMac: "" };
+  }
   if (hashSeg) {
     const mapped: V5Module | null =
       hashSeg === "network"
@@ -164,17 +166,14 @@ export function resolveInitialRoute(): AppRoute {
   return fromUrl ?? readSavedRoute();
 }
 
-/** What a reload keeps from its history entry: where it was opened from, and the drive folder on the files page. */
+/** What a reload keeps from its history entry: where it was opened from. */
 export function stateAfterReload(state: unknown, route: AppRoute) {
   const old = (state && typeof state === "object" ? state : {}) as {
     hlFrom?: string;
-    hlDrive?: { root?: string; path?: string };
   };
-  const drive = route.module === "drive" && route.tab === "files" ? old.hlDrive : undefined;
   return {
     hlRoute: route,
     ...(old.hlFrom ? { hlFrom: old.hlFrom } : {}),
-    ...(drive?.root ? { hlDriveTab: "files", hlDrive: { root: drive.root, path: drive.path || "/" } } : {}),
   };
 }
 
@@ -221,6 +220,21 @@ export function useRouter() {
           clientId: stateRoute.clientId || null,
           policyMac: stateRoute.policyMac || "",
         };
+        routeRef.current = normalized;
+        saveRoute(normalized);
+        setRoute(normalized);
+      } else {
+        const normalized: AppRoute = {
+          module: "overview",
+          tab: DEFAULT_TABS.overview,
+          clientId: null,
+          policyMac: "",
+        };
+        try {
+          window.history.replaceState({ hlRoute: normalized }, "", "/");
+        } catch (err) {
+          console.warn("[router] history.replaceState unavailable:", err);
+        }
         routeRef.current = normalized;
         saveRoute(normalized);
         setRoute(normalized);

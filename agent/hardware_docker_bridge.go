@@ -174,6 +174,9 @@ func (h hwBridge) sampleDiskWake() {
 	hw.AuditWakeEvent(h.a.toolbox().wake.sample(time.Now(), h.sataPowerLocked()), h.a.recordAudit)
 }
 func (h hwBridge) handleDiskWake(w http.ResponseWriter, r *http.Request) {
+	if !requireSharedStorage(w, h.a.siteConfig()) {
+		return
+	}
 	handleGET(w, r, func() {
 		hw.HandleDiskWakeState(w, r, h.sataPowerLocked, &h.a.toolbox().wake.mu, &h.a.toolbox().wake.inner)
 	})

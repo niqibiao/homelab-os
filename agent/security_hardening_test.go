@@ -432,3 +432,78 @@ func TestWirelessSSHAndMCPHostnameHardening(t *testing.T) {
 		t.Fatalf("sanitized hostname rune len = %d, want 63", utf8.RuneCountInString(clean))
 	}
 }
+
+func TestSharedStorageHardLockoutDefaultClosed(t *testing.T) {
+	a, proxySecret, h := setupHardeningAgent(t, false)
+	if a.siteConfig().SharedStorageEnabled() {
+		t.Fatal("expected EnableSharedStorage to default to false")
+	}
+	cookie := loginCookie(t, h, "console.example", "192.0.2.50", proxySecret, "AdminPass!2026")
+
+	cases := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/v1/files/roots", ""},
+		{http.MethodGet, "/api/v1/files/list?root=nvme&path=/", ""},
+		{http.MethodGet, "/api/v1/files/raw?root=nvme&path=/test.txt", ""},
+		{http.MethodPost, "/api/v1/files/mkdir", `{"root":"nvme","dir":"/","name":"x"}`},
+		{http.MethodPost, "/api/v1/files/upload?root=nvme&dir=/", ""},
+		{http.MethodPost, "/api/v1/files/delete", `{"root":"nvme","dir":"/","names":["x"]}`},
+		{http.MethodPost, "/api/v1/files/move", `{"root":"nvme","fromDir":"/","toDir":"/sub","names":["x"]}`},
+		{http.MethodPost, "/api/v1/files/batch-rename", `{"root":"nvme","dir":"/","items":[{"from":"a","to":"b"}]}`},
+		{http.MethodGet, "/api/v1/system/samba-shares", ""},
+		{http.MethodPost, "/api/v1/system/samba-shares", `{"action":"delete","id":"hl_smb_1"}`},
+		{http.MethodGet, "/api/v1/system/hd-idle", ""},
+		{http.MethodPost, "/api/v1/system/hd-idle", `{"enabled":true,"idleMinutes":15}`},
+		{http.MethodGet, "/api/v1/tools/storage/wake", ""},
+		{http.MethodGet, "/api/v1/tools/storage/samba", ""},
+	}
+	for _, tc := range cases {
+		req := httptest.NewRequest(tc.method, "https://console.example"+tc.path, strings.NewReader(tc.body))
+		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "console.example"
+		req.Header.Set("X-Forwarded-For", "192.0.2.50")
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set(auth.ProxyHeaderName, proxySecret)
+		if tc.method == http.MethodPost {
+			req.Header.Set("Origin", "https://console.example")
+		}
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("authenticated %s %s with enableSharedStorage=false want 404, got %d (%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Defense in depth: bare mux bypassing securityMiddleware must still return 404.
+	bare := http.NewServeMux()
+	(filesRoutes{a}).register(bare)
+	(fileWritesRoutes{deps: agentFileWritesDeps{a}}).register(bare)
+	(gatewayOpsRoutes{deps: agentGatewayDeps{a}}).register(bare)
+	(toolsRoutes{a}).register(bare)
+	for _, tc := range cases {
+		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+		rec := httptest.NewRecorder()
+		bare.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("bare handler %s %s with enableSharedStorage=false want 404, got %d (%s)", tc.method, tc.path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Non-storage health endpoint remains reachable.
+	healthReq := httptest.NewRequest(http.MethodGet, "https://console.example/api/v1/health", nil)
+	healthReq.RemoteAddr = "127.0.0.1:50000"
+	healthReq.Host = "console.example"
+	healthReq.Header.Set("X-Forwarded-For", "192.0.2.50")
+	healthReq.Header.Set("X-Forwarded-Proto", "https")
+	healthReq.Header.Set(auth.ProxyHeaderName, proxySecret)
+	healthReq.AddCookie(cookie)
+	healthRec := httptest.NewRecorder()
+	h.ServeHTTP(healthRec, healthReq)
+	if healthRec.Code != http.StatusOK {
+		t.Fatalf("GET /api/v1/health want 200, got %d", healthRec.Code)
+	}
+}

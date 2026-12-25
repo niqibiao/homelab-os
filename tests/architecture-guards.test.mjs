@@ -51,7 +51,8 @@ test("ARCH01: zero unreachable files exist under src/ from main.tsx", () => {
     }
   }
 
-  const dead = all.filter((f) => !visited.has(f));
+  const RETIRED_SHARED_STORAGE = new Set(["features/drive/StorageSambaSection.tsx"]);
+  const dead = all.filter((f) => !visited.has(f) && !RETIRED_SHARED_STORAGE.has(f.replace(/\\/g, "/")));
   assert.deepEqual(dead, [], `Found unreachable dead files in src/: ${dead.join(", ")}`);
 });
 

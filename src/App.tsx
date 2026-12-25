@@ -33,7 +33,6 @@ import { useCompactLayout } from "./hooks/useCompactLayout";
 import { useAuth } from "./hooks/useAuth";
 import { useTheme } from "./hooks/useTheme";
 import { useRouter, type AppRoute } from "./hooks/useRouter";
-import type { DriveSection } from "./features/drive/DriveView";
 import type { SettingKey } from "./features/settings/SettingsNavConfig";
 import { telemetryStore, useTelemetryControl } from "./store/telemetryStore";
 import type { ThemePreference } from "./utils/theme";
@@ -49,7 +48,6 @@ const loadPolicy = () => import("./components/v5/PolicyV5");
 const loadConsole = () => import("./components/v5/MobileConsoleV6");
 const loadSpeed = () => import("./components/v5/SpeedV5");
 const loadDocker = () => import("./features/docker/DockerView");
-const loadDrive = () => import("./features/drive/DriveView");
 const loadSettings = () => import("./components/v5/SettingsV5");
 
 const MODULE_PRELOADERS: Record<V5Module, () => Promise<unknown>> = {
@@ -63,7 +61,6 @@ const MODULE_PRELOADERS: Record<V5Module, () => Promise<unknown>> = {
   console: loadConsole,
   speed: loadSpeed,
   docker: loadDocker,
-  drive: loadDrive,
   settings: loadSettings,
 };
 
@@ -77,7 +74,6 @@ const PolicyV5 = lazy(() => loadPolicy().then((m) => ({ default: m.PolicyV5 })))
 const MobileConsoleV6 = lazy(() => loadConsole().then((m) => ({ default: m.MobileConsoleV6 })));
 const SpeedV5 = lazy(() => loadSpeed().then((m) => ({ default: m.SpeedV5 })));
 const DockerV5 = lazy(() => loadDocker().then((m) => ({ default: m.DockerV5 })));
-const DriveV5 = lazy(() => loadDrive().then((m) => ({ default: m.DriveV5 })));
 const SettingsV5 = lazy(() => loadSettings().then((m) => ({ default: m.SettingsV5 })));
 
 const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
@@ -108,7 +104,6 @@ const MODULE_TABS: Record<V5Module, TopTabItem[]> = {
   console: [{ id: "main", label: tr("控制台") }],
   speed: [{ id: "main", label: tr("即时测速") }],
   docker: [{ id: "main", label: tr("容器服务") }],
-  drive: [{ id: "usage", label: tr("共享存储") }],
   settings: [{ id: "main", label: tr("网关设置") }],
 };
 
@@ -177,7 +172,6 @@ const ActiveModuleView = memo(function ActiveModuleView({
           onOpenPolicy={() => onSelectModule("policy", "zones")}
           onOpenSpeed={() => onSelectModule("speed")}
           onOpenDocker={() => onSelectModule("docker")}
-          onOpenDrive={() => onSelectModule("drive")}
           onOpenEvents={() => onOpenTimeline()}
         />
       );
@@ -290,8 +284,6 @@ const ActiveModuleView = memo(function ActiveModuleView({
       );
     case "docker":
       return <DockerV5 onDockerAction={onDockerAction} />;
-    case "drive":
-      return <DriveV5 section={route.tab as DriveSection} onSelectSection={onSelectTab} />;
     case "settings":
       return (
         <SettingsV5

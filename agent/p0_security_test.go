@@ -352,7 +352,9 @@ func TestHardenedDriveDenylistReadAndList(t *testing.T) {
 		{ID: "sata", MountPoint: sata, Label: "SATA", Filesystem: "ext4"},
 	}
 
-	a := &Agent{life: agentLifecycle{cfg: Config{DataDir: t.TempDir(), StaticDir: t.TempDir()}}}
+	site := installTestSite(t)
+	site.EnableSharedStorage = true
+	a := &Agent{life: agentLifecycle{cfg: Config{DataDir: t.TempDir(), StaticDir: t.TempDir()}, site: site}}
 	mux := http.NewServeMux()
 	(filesRoutes{a}).register(mux)
 	get := func(url string) *httptest.ResponseRecorder {
@@ -549,6 +551,7 @@ func TestAutopilotAndFileWritesAudited(t *testing.T) {
 	ms := newMockMihomoServer()
 	defer ms.srv.Close()
 	a := ms.newTestAgent(t)
+	a.life.site = &config.SiteConfig{EnableSharedStorage: true}
 	sata := t.TempDir()
 	allowedDriveRoots = []driveFileRoot{{ID: "sata", MountPoint: sata, Label: "SATA", Filesystem: "ext4"}}
 	fileRenameNoReplace = os.Rename

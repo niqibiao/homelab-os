@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"homelab-agent/internal/config"
 	"homelab-agent/internal/drive"
 )
 
@@ -627,6 +628,7 @@ func TestWakeTracerUsesKernelCountersOnly(t *testing.T) {
 		t.Fatal("a missing counter resets the baseline")
 	}
 	a, _, mux := toolAgent(t)
+	a.life.site = &config.SiteConfig{EnableSharedStorage: true}
 	a.toolbox().wake = wakeTracer{statPath: stat, procRoot: proc, mount: mount}
 	a.cache.sataState = "standby"
 	write(1, 1)
@@ -929,6 +931,7 @@ func TestConntrackTableAndSambaSessions(t *testing.T) {
 	conntrackPathForTools = path
 	localAddrsForTools = func() map[string]bool { return map[string]bool{"192.0.2.1": true} }
 	a, _, mux := toolAgent(t)
+	a.life.site = &config.SiteConfig{EnableSharedStorage: true}
 	a.clients.ipToName["192.0.2.50"] = "Room-B Host"
 	get := func(q string) map[string]any {
 		rr := call(mux, "GET", "/api/v1/tools/conntrack?"+q, "", "")
