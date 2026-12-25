@@ -270,6 +270,45 @@ func TestDNSBoundAndIsolation(t *testing.T) {
 	}
 }
 
+func TestDirectTrafficWithoutNikki(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		hasNikkiConfig bool
+		wantFlows      int
+	}{
+		{name: "no Nikki configuration", wantFlows: 1},
+		{name: "Nikki with no bypassed clients", hasNikkiConfig: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tracker, clients := testFixtureTracker(t)
+			clear(tracker.BypassedMACs)
+			tracker.LastNikkiCheck = time.Time{}
+			if tc.hasNikkiConfig {
+				writeTestFixture(t, tracker.NikkiConfigPath, "config config 'config'\n")
+			}
+
+			now := time.Now()
+			writeTestFixture(t, tracker.ConntrackPath, testFixtureLine("ESTABLISHED", 1000, 5000))
+			if flows := tracker.PollDirectFlows(clients, nil, now); len(flows) != 0 {
+				t.Fatalf("first sample must only establish a baseline, got %v", flows)
+			}
+
+			writeTestFixture(t, tracker.ConntrackPath, testFixtureLine("ESTABLISHED", 1800, 9500))
+			flows := tracker.PollDirectFlows(clients, nil, now.Add(2*time.Second))
+			if len(flows) != tc.wantFlows {
+				t.Fatalf("got %d direct flows, want %d", len(flows), tc.wantFlows)
+			}
+			if tc.wantFlows == 0 {
+				return
+			}
+			flow := flows[0]
+			if flow.ClientMAC != testFixtureMAC || flow.SourceIP != testFixtureIP || flow.DeltaUp != 800 || flow.DeltaDown != 4500 {
+				t.Fatalf("unexpected client or byte deltas: %+v", flow)
+			}
+		})
+	}
+}
+
 func TestBaselineFlapAndIncomplete(t *testing.T) {
 	g, m := testFixtureTracker(t)
 	now := time.Now()

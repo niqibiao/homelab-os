@@ -29,7 +29,7 @@ func conntrackLine(data []byte, atEOF bool) (int, []byte, error) {
 // PollDirectFlows performs ONE unified zero-allocation byte scan of /proc/net/nf_conntrack
 // that simultaneously produces:
 //  1. ConntrackSnapshot (total count + per-LAN-IP original-direction counts, replacing readConntrackStats)
-//  2. Per-flow byte deltas ONLY for Nikki-bypassed MACs, cross-deduplicated against mihomoTuples!
+//  2. Per-flow byte deltas for direct LAN clients, deduplicated against mihomoTuples.
 func (t *DirectGatewayTracker) PollDirectFlows(
 	ipToMac map[string]string,
 	mihomoTuples map[DirectFlowKey]struct{},
@@ -102,7 +102,7 @@ func (t *DirectGatewayTracker) buildBypassedAddrMapsLocked(ipToMac map[string]st
 		ipAddrToStr[addr] = ipStr
 		mac := strings.ToUpper(strings.TrimSpace(rawMAC))
 		if mac != "" {
-			if _, ok := t.BypassedMACs[mac]; ok {
+			if _, bypassed := t.BypassedMACs[mac]; bypassed || t.nikkiConfigMissing {
 				bypassedAddrToMAC[addr] = mac
 			}
 		}
@@ -152,7 +152,7 @@ func (t *DirectGatewayTracker) scanConntrackCandidatesLocked(
 			continue
 		}
 
-		// SLOW PATH (~0.7% of lines): full zero-alloc byte parse ONLY for bypassed LAN devices.
+		// Parse byte counters for eligible direct LAN clients.
 		ct, ok := parseConntrackFlowBytes(line, origSrc, afterSrc)
 		if !ok || ct.mark == 129 { // Nikki TUN
 			continue

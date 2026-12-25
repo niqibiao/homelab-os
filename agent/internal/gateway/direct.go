@@ -113,13 +113,14 @@ type DirectGatewayTracker struct {
 	ConntrackPath   string
 	MaxDNSLogBytes  int64
 
-	BypassedMACs   map[string]struct{}
-	nikkiMtime     time.Time
-	LastNikkiCheck time.Time
-	mapped         map[netip.Addr]string
-	candidates     []candidateFlow
-	dnsReader      *bufio.Reader
-	dnsDiscard     bool
+	BypassedMACs       map[string]struct{}
+	nikkiConfigMissing bool
+	nikkiMtime         time.Time
+	LastNikkiCheck     time.Time
+	mapped             map[netip.Addr]string
+	candidates         []candidateFlow
+	dnsReader          *bufio.Reader
+	dnsDiscard         bool
 
 	// ujail-safe DNS log tail state
 	dnsOffset     int64
@@ -281,6 +282,11 @@ func (t *DirectGatewayTracker) refreshBypassedMACsLocked(now time.Time) {
 	}
 	t.LastNikkiCheck = now
 	fi, err := os.Stat(t.NikkiConfigPath)
+	t.nikkiConfigMissing = os.IsNotExist(err)
+	if t.nikkiConfigMissing {
+		clear(t.BypassedMACs)
+		t.nikkiMtime = time.Time{}
+	}
 	if err != nil {
 		return
 	}
