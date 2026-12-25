@@ -351,17 +351,18 @@ function TopologyClientCard({
             <span className="truncate text-[length:var(--u5-fs-sm)] font-semibold text-[var(--u5-ink)]">
               {node.title}
             </span>
-            {node.roleBadge && (
-              <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-blue)]">
-                {node.roleBadge}
-              </span>
-            )}
             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
           </div>
           <div className="u5-mono flex min-w-0 items-center gap-1.5 text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
             {node.ip && <span className="shrink-0 whitespace-nowrap">{node.ip}</span>}
-            {node.linkTag && (
-              <span className="truncate text-[var(--u5-ink-2)]">{node.linkTag}</span>
+            {node.roleBadge ? (
+              <span className="shrink-0 whitespace-nowrap rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-blue)]">
+                {node.roleBadge}
+              </span>
+            ) : (
+              node.linkTag && (
+                <span className="truncate text-[var(--u5-ink-2)]">{node.linkTag}</span>
+              )
             )}
           </div>
           <div className="u5-mono flex items-center gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">

@@ -269,7 +269,7 @@ export function MobileCascadeTopology({
       </div>
 
       {/* Physical Cascade Trunk */}
-      <div className="relative mt-3 flex flex-col gap-3 pl-5">
+      <div className="relative mt-3 flex flex-col gap-3 pl-5 pb-20">
         <span aria-hidden="true" className="absolute bottom-7 left-[9px] -top-3 w-[1.5px] bg-[var(--u5-border-strong)]" />
 
         {part.switches.map((sw, idx) => (

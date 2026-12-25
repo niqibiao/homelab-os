@@ -95,19 +95,19 @@ export interface CascadePartition {
   totalOnlineInView: number;
 }
 
-const POD_CARD_W = 236;
-const POD_CARD_H = 62;
+const POD_CARD_W = 246;
+const POD_CARD_H = 66;
 const POD_COL_GAP = 8;
 const POD_ROW_GAP = 8;
 const POD_PAD_X = 10;
 const POD_HEADER_H = 38;
 const POD_HV_HEADER_H = 44;
 const POD_PAD_BOTTOM = 10;
-const POD_COLLAPSED_W = 252;
+const POD_COLLAPSED_W = 264;
 const POD_COLLAPSED_H = 44;
 
-const WAN_W = 140;
-const WAN_H = 104;
+const WAN_W = 144;
+const WAN_H = 106;
 const ROUTER_W = 166;
 const ROUTER_H = 114;
 const SWITCH_W = 152;
@@ -368,7 +368,6 @@ export function partitionCascadeTopology(
   }
 
   const switches: CascadeSwitchModel[] = orderedSwCfg.map((sw) => {
-    swIds.has(sw.id);
     const swClient = snap.clients.find((c) => matchesClient(c, sw.mac, sw.ip));
     const wiredClients = switchWiredMap.get(sw.id) ?? [];
     const hostList = vhosts.filter((vh) => vh.uplink === sw.id);
@@ -465,21 +464,25 @@ function emitMemberPod(
     x: number;
     y: number;
     isCollapsed: boolean;
+    minW?: number;
   },
   nodes: TopoNode[],
   pods: TopoClusterPod[],
   spotEdges: TopoEdge[],
 ): TopoClusterPod {
   const headerH = opts.glyphKind === "hypervisor" ? POD_HV_HEADER_H : POD_HEADER_H;
-  const box = measureBox(opts.members.length, opts.isCollapsed, headerH);
+  const rawBox = measureBox(opts.members.length, opts.isCollapsed, headerH);
+  const box = opts.minW && opts.minW > rawBox.w ? { ...rawBox, w: opts.minW } : rawBox;
   const rates = sumRates(opts.members);
   const clientNodeIds: string[] = [];
 
   if (!opts.isCollapsed) {
+    const innerContentW = box.cols * POD_CARD_W + (box.cols - 1) * POD_COL_GAP;
+    const padLeft = opts.minW && opts.minW > rawBox.w ? Math.round((box.w - innerContentW) / 2) : POD_PAD_X;
     opts.members.forEach((m, idx) => {
       const col = idx % box.cols;
       const row = Math.floor(idx / box.cols);
-      const cx = opts.x + POD_PAD_X + col * (POD_CARD_W + POD_COL_GAP) + POD_CARD_W / 2;
+      const cx = opts.x + padLeft + col * (POD_CARD_W + POD_COL_GAP) + POD_CARD_W / 2;
       const cy = opts.y + headerH + row * (POD_CARD_H + POD_ROW_GAP) + POD_CARD_H / 2;
       clientNodeIds.push(m.id);
       nodes.push({
@@ -576,9 +579,10 @@ function emitDirectPod(
   nodes: TopoNode[],
   pods: TopoClusterPod[],
   spotEdges: TopoEdge[],
+  overrideW?: number,
 ) {
   const title = part.primaryDirectPortLabel
-    ? `${tr("主路由直连")} (${part.primaryDirectPortLabel})`
+    ? `${tr("主路由直连")} · ${part.primaryDirectPortLabel}`
     : tr("主路由直连");
   return emitMemberPod(
     {
@@ -592,6 +596,7 @@ function emitDirectPod(
       x,
       y,
       isCollapsed: Boolean(collapsed["primary-direct"]),
+      minW: overrideW,
     },
     nodes,
     pods,
@@ -614,12 +619,12 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
   const tierGapY = 24;
 
   const wanX = padX + WAN_W / 2;
-  const routerX = wanX + WAN_W / 2 + 32 + ROUTER_W / 2;
-  const switchStartX = routerX + ROUTER_W / 2 + 54;
-  const switchStepX = SWITCH_W + 36;
+  const routerX = wanX + WAN_W / 2 + 28 + ROUTER_W / 2;
+  const switchStartX = routerX + ROUTER_W / 2 + 48;
+  const switchStepX = SWITCH_W + 30;
   const switchCount = part.switches.length;
-  const switchSpanW = switchCount > 0 ? switchCount * SWITCH_W + (switchCount - 1) * 36 : 0;
-  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 44 : routerX + ROUTER_W / 2 + 56;
+  const switchSpanW = switchCount > 0 ? switchCount * SWITCH_W + (switchCount - 1) * 30 : 0;
+  const podRightX = switchCount > 0 ? switchStartX + switchSpanW + 38 : routerX + ROUTER_W / 2 + 48;
 
   // Upper tier: wired clients + virtualization host pods attached to switches.
   let upperY = padY;
@@ -751,7 +756,7 @@ export function buildCascadeHorizontalGraph(input: BuildGraphInput): CascadeGrap
   }
   const lowerBottom = lowerY > lowerStartY ? lowerY - podGapY : lowerStartY;
   if (!collapsed.gateway && part.primaryDirectWired.length > 0 && tuckDirectUnderSwitches && directBox) {
-    directPod = emitDirectPod(part, switchStartX, lowerBottom - directBox.h, collapsed, nodes, pods, spotEdges);
+    directPod = emitDirectPod(part, switchStartX, lowerBottom - directBox.h, collapsed, nodes, pods, spotEdges, switchSpanW);
   }
 
   const contentBottom = Math.max(upperBottom, lowerBottom, directPod ? directPod.y + directPod.h : 0, padY + ROUTER_H);
