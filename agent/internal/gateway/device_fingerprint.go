@@ -36,15 +36,51 @@ var knownOUIPrefixes = map[string]ouiEntry{
 	"FC:CD:2F": {"xmitech", "XMitech"},
 }
 
+// Public Haier uSDK major device category hex prefixes (com.haier.uhome.usdk.base.api.h).
+var haierCategoryByHex = map[string]string{
+	"01": "Haier Refrigerator",
+	"02": "Haier Air Conditioner",
+	"03": "Haier Air Conditioner",
+	"0d": "Haier Air Conditioner",
+	"39": "Haier Air Conditioner",
+	"04": "Haier Pulsator Washer",
+	"05": "Haier Drum Washing Machine",
+	"06": "Haier Electric Water Heater",
+	"07": "Haier Microwave",
+	"08": "Haier Wine Cooler",
+	"09": "Haier Range Hood",
+	"0a": "Haier Dishwasher",
+	"0b": "Haier Sterilizer",
+	"16": "Haier Freezer",
+	"18": "Haier Gas Water Heater",
+	"19": "Haier Heating Boiler",
+	"1a": "Haier Steamer",
+	"1c": "Haier Water Dispenser",
+	"1d": "Haier Gas Stove",
+	"1e": "Haier Oven",
+	"20": "Haier Heat Pump Water Heater",
+	"21": "Haier Air Purifier",
+	"22": "Haier Water Purifier",
+	"24": "Haier Fresh Air System",
+	"27": "Haier Vacuum Cleaner",
+	"31": "Haier Dryer",
+	"3a": "Haier Ice Bar",
+	"3b": "Haier Smart Speaker",
+	"3e": "Haier Steam Oven",
+	"3f": "Haier Integrated Stove",
+}
+
 var (
 	reHaierUPlus   = regexp.MustCompile(`(?i)\buplus-haier-([a-z0-9]{2,8})(?:-[a-z0-9]+)*`)
+	reHexCode      = regexp.MustCompile(`^[0-9a-f]{2,8}$`)
 	reAupuBath     = regexp.MustCompile(`(?i)\baupu-bhf_light(?:-([a-z0-9]+))?`)
 	reChuangmiPlug = regexp.MustCompile(`(?i)\bchuangmi-plug(?:-([a-z0-9]+))?`)
 	reOrviboPlug   = regexp.MustCompile(`(?i)\borvibo[-_]?(s30[a-z0-9]*)`)
 	reDaikinGW     = regexp.MustCompile(`(?i)\b(dta117[a-z0-9]*)`)
 	reXMitechCam   = regexp.MustCompile(`(?i)\bxmitech[-_]?batcam(?:[-_]?([a-z0-9]+))?`)
 	reCVTESmart    = regexp.MustCompile(`(?i)\b(sc-ai[0-9]+[a-z0-9]*)`)
-	reMideaAC      = regexp.MustCompile(`(?i)(?:\bmidea[._-]ac\b|gd midea air-conditioning)`)
+	reMideaAC      = regexp.MustCompile(`(?i)\bmidea[._-]ac(?:[._-]|$|\b)`)
+	reMideaOUI     = regexp.MustCompile(`(?i)gd midea air-conditioning`)
 )
 
 // LookupOUI returns the known vendor metadata for a 6-byte MAC's 3-byte OUI prefix.
@@ -125,14 +161,22 @@ func isGenericModelLabel(model string) bool {
 
 func matchPublicFingerprint(combined, vendorID string) (fpName, fpModel string) {
 	if m := reHaierUPlus.FindStringSubmatch(combined); len(m) >= 2 {
-		code := strings.ToUpper(m[1])
-		if code == "AC" {
-			return "Haier Smart AC", "Haier Smart AC"
+		codeLow := strings.ToLower(m[1])
+		if codeLow == "ac" {
+			return "Haier Air Conditioner", "Haier Air Conditioner"
 		}
-		label := "Haier Smart Appliance (" + code + ")"
+		if reHexCode.MatchString(codeLow) {
+			if label, ok := haierCategoryByHex[codeLow[:2]]; ok {
+				return label, label
+			}
+		}
+		label := "Haier Smart Appliance (" + strings.ToUpper(m[1]) + ")"
 		return label, label
 	}
 	if m := reAupuBath.FindStringSubmatch(combined); len(m) >= 1 {
+		if len(m) >= 2 && strings.EqualFold(m[1], "se2") {
+			return "AUPU Thermostatic Bath Heater SE2", "AUPU Thermostatic Bath Heater SE2"
+		}
 		if len(m) >= 2 && m[1] != "" {
 			label := "AUPU Bath Heater " + strings.ToUpper(m[1])
 			return label, label
@@ -145,7 +189,7 @@ func matchPublicFingerprint(combined, vendorID string) (fpName, fpModel string) 
 			ver = strings.ToLower(m[1])
 		}
 		if ver == "212a01" {
-			return "Mijia Smart Plug 2 (212a01)", "Mijia Smart Plug 2 (212a01)"
+			return "Mijia Smart Plug 2 (BLE Gateway)", "Mijia Smart Plug 2 (BLE Gateway)"
 		}
 		if ver != "" {
 			label := "Chuangmi Smart Plug (" + ver + ")"
@@ -158,11 +202,19 @@ func matchPublicFingerprint(combined, vendorID string) (fpName, fpModel string) 
 		return label, label
 	}
 	if m := reDaikinGW.FindStringSubmatch(combined); len(m) >= 2 {
-		label := "Daikin AC Gateway (" + strings.ToUpper(m[1]) + ")"
+		code := strings.ToUpper(m[1])
+		if code == "DTA117D611" {
+			label := "Daikin Smart Gateway 2 (DTA117D611)"
+			return label, label
+		}
+		label := "Daikin AC Gateway (" + code + ")"
 		return label, label
 	}
 	if reMideaAC.MatchString(combined) {
 		return "Midea Smart AC", "Midea Smart AC"
+	}
+	if reMideaOUI.MatchString(combined) {
+		return "Midea Smart Appliance", "Midea Smart Appliance"
 	}
 	if m := reXMitechCam.FindStringSubmatch(combined); len(m) >= 1 {
 		if len(m) >= 2 && m[1] != "" {
@@ -171,7 +223,12 @@ func matchPublicFingerprint(combined, vendorID string) (fpName, fpModel string) 
 		return "Battery Camera", "XMitech Battery Camera"
 	}
 	if m := reCVTESmart.FindStringSubmatch(combined); len(m) >= 2 {
-		label := "CVTE Smart Terminal " + strings.ToUpper(m[1])
+		code := strings.ToUpper(m[1])
+		if code == "SC-AI15" {
+			label := "HiMamaBaby AI Baby Monitor (SC-AI15)"
+			return label, label
+		}
+		label := "CVTE Smart Terminal " + code
 		return label, label
 	}
 	if vendorID == "apple" {

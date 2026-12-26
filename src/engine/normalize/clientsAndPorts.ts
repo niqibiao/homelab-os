@@ -67,6 +67,41 @@ const IOT_SENSOR_RULES: Array<[RegExp, DeviceKind, string]> = [
   [/墙面开关|单开|双开|三开|\.switch\./, "wall-switch", tr("智能开关")],
 ];
 
+// Haier official uSDK major device category hex codes (lazy callbacks avoid load-time tr()).
+const HAIER_AC: [DeviceKind, () => string] = ["ac", () => tr("海尔空调")];
+const HAIER_USDK_CATEGORIES: Record<string, [DeviceKind, () => string]> = {
+  "01": ["refrigerator", () => tr("海尔冰箱")],
+  "02": HAIER_AC,
+  "03": HAIER_AC,
+  "0d": HAIER_AC,
+  "39": HAIER_AC,
+  "04": ["washer", () => tr("海尔波轮洗衣机")],
+  "05": ["washer", () => tr("海尔滚筒洗衣机")],
+  "06": ["appliance", () => tr("海尔电热水器")],
+  "07": ["appliance", () => tr("海尔微波炉")],
+  "08": ["refrigerator", () => tr("海尔酒柜")],
+  "09": ["range-hood", () => tr("海尔油烟机")],
+  "0a": ["appliance", () => tr("海尔洗碗机")],
+  "0b": ["appliance", () => tr("海尔消毒柜")],
+  "16": ["refrigerator", () => tr("海尔冷柜")],
+  "18": ["appliance", () => tr("海尔燃气热水器")],
+  "19": ["appliance", () => tr("海尔采暖炉")],
+  "1a": ["appliance", () => tr("海尔蒸箱")],
+  "1c": ["water-purifier", () => tr("海尔饮水机")],
+  "1d": ["appliance", () => tr("海尔燃气灶")],
+  "1e": ["appliance", () => tr("海尔烤箱")],
+  "20": ["appliance", () => tr("海尔热泵热水器")],
+  "21": ["air-purifier", () => tr("海尔空气净化器")],
+  "22": ["water-purifier", () => tr("海尔净水机")],
+  "24": ["air-purifier", () => tr("海尔新风设备")],
+  "27": ["vacuum", () => tr("海尔吸尘器")],
+  "31": ["dryer", () => tr("海尔干衣机")],
+  "3a": ["refrigerator", () => tr("海尔冰吧")],
+  "3b": ["speaker", () => tr("海尔智能音箱")],
+  "3e": ["appliance", () => tr("海尔蒸烤一体机")],
+  "3f": ["range-hood", () => tr("海尔集成灶")],
+};
+
 export function inferDeviceProfile(
   name: string,
   hostname: string,
@@ -74,6 +109,7 @@ export function inferDeviceProfile(
   _ip: string
 ): { kind: DeviceKind; zone: "internal" | "iot"; model: string; smartName?: string } {
   const s = `${name} ${hostname}`.toLowerCase();
+  const sNoMideaOui = s.replace(/gd midea air-conditioning(?:\s+equip(?:ment)?)?/g, "");
   const macUp = mac.toUpperCase();
   const oui = resolveMacVendor(mac);
 
@@ -92,32 +128,47 @@ export function inferDeviceProfile(
   const appliance = (kind: DeviceKind, model: string) => ({ kind, zone: "iot" as const, model, smartName: model });
   const haierMatch = s.match(/\buplus-haier-([a-z0-9]{2,8})(?:-[a-z0-9]+)*/);
   if (haierMatch) {
-    const code = haierMatch[1].toUpperCase();
-    if (code === "AC") return appliance("ac", tr("海尔智能空调"));
-    return appliance("appliance", tr("海尔智家设备 ({0})", code));
+    const codeLow = haierMatch[1].toLowerCase();
+    if (codeLow === "ac") return appliance("ac", tr("海尔空调"));
+    if (/^[0-9a-f]{2,8}$/.test(codeLow)) {
+      const hit = HAIER_USDK_CATEGORIES[codeLow.slice(0, 2)];
+      if (hit) return appliance(hit[0], hit[1]());
+    }
+    return appliance("appliance", tr("海尔智家设备 ({0})", haierMatch[1].toUpperCase()));
   }
   const aupuMatch = s.match(/\baupu-bhf_light(?:-([a-z0-9]+))?/);
   if (aupuMatch) {
+    if ((aupuMatch[1] || "").toLowerCase() === "se2") {
+      return appliance("ceiling-light", tr("奥普热浪恒温浴霸 SE2"));
+    }
     return appliance("ceiling-light", aupuMatch[1] ? tr("奥普智能浴霸 {0}", aupuMatch[1].toUpperCase()) : tr("奥普智能浴霸"));
   }
   const chuangmiPlugMatch = s.match(/\bchuangmi-plug(?:-([a-z0-9]+))?/);
   if (chuangmiPlugMatch) {
     const ver = (chuangmiPlugMatch[1] || "").toLowerCase();
-    if (ver === "212a01") return appliance("smart-plug", tr("米家智能插座 2 ({0})", "212a01"));
+    if (ver === "212a01") return appliance("smart-plug", tr("米家智能插座 2 (蓝牙网关版)"));
     return appliance("smart-plug", ver ? tr("创米智能插座 ({0})", ver) : tr("创米智能插座"));
   }
   const orviboMatch = s.match(/\borvibo[-_]?(s30[a-z0-9]*)/);
   if (orviboMatch) {
-    return appliance("smart-plug", orviboMatch[1] ? tr("欧瑞博智能插座 {0}", orviboMatch[1].toUpperCase()) : tr("欧瑞博智能插座"));
+    return appliance("smart-plug", orviboMatch[1] ? tr("欧瑞博 {0} 智能插座", orviboMatch[1].toUpperCase()) : tr("欧瑞博智能插座"));
   }
   const daikinMatch = s.match(/\b(dta117[a-z0-9]*)/);
   if (daikinMatch) {
-    return appliance("ac", tr("大金中央空调网关 ({0})", daikinMatch[1].toUpperCase()));
+    const code = daikinMatch[1].toUpperCase();
+    if (code === "DTA117D611") {
+      return appliance("ac", tr("大金二代智能网关 ({0})", code));
+    }
+    return appliance("ac", tr("大金中央空调网关 ({0})", code));
   }
   const batCamMatch = s.match(/\bxmitech[-_]?batcam(?:[-_]?([a-z0-9]+))?/);
   if (batCamMatch) {
     const label = batCamMatch[1] ? tr("电池摄像机 ({0})", batCamMatch[1].toUpperCase()) : tr("电池摄像机");
     return { kind: "camera", zone: "iot", model: tr("电池摄像机"), smartName: label };
+  }
+  if (/\bsc-ai15\b/.test(s)) {
+    const label = tr("海马爸比 AI 宝宝看护机 (SC-AI15)");
+    return { kind: "camera", zone: "iot", model: label, smartName: label };
   }
   const cvteMatch = s.match(/\b(sc-ai[0-9]+[a-z0-9]*)/);
   if (cvteMatch) {
@@ -133,7 +184,7 @@ export function inferDeviceProfile(
   if (/干衣机|烘干机|\bdryer\b/.test(s)) return appliance("dryer", /midea|美的/.test(s) ? tr("美的干衣机") : tr("干衣机"));
   if (/洗衣机|\bwasher\b/.test(s)) return appliance("washer", /midea|美的/.test(s) ? tr("美的滚筒洗衣机") : tr("洗衣机"));
   if (/冰箱|refrigerator|fridge/.test(s)) return appliance("refrigerator", /toshiba|东芝/.test(s) ? tr("东芝冰箱") : tr("冰箱"));
-  if (/空调|air[._-]?conditioner|air-conditioning|daikin|dta117/.test(s)) return appliance("ac", /midea|美的/.test(s) ? tr("美的智能空调") : /daikin|dta117/.test(s) ? tr("大金空调") : tr("空调"));
+  if (/空调|air[._-]?conditioner|air-conditioning|daikin|dta117/.test(sNoMideaOui)) return appliance("ac", /midea|美的/.test(sNoMideaOui) ? tr("美的智能空调") : /daikin|dta117/.test(sNoMideaOui) ? tr("大金空调") : tr("空调"));
   if (/风扇灯|吊扇|[._-]cfan/.test(s)) return appliance("ceiling-fan", tr("米家智能吊扇灯"));
   if (/落地扇|风扇|\bfan\b|[._-]fan[._-]/.test(s)) return appliance("pedestal-fan", tr("智能风扇"));
   if (/净化器|airp(?:uri|[._-])|air[ -]purifier/.test(s)) return appliance("air-purifier", tr("空气净化器"));
@@ -216,6 +267,9 @@ export function inferDeviceProfile(
   if (/kettle|水壶/.test(s)) return { kind: "kettle", zone: "iot", model: s.includes("yunmi") ? tr("云米智能电水壶") : tr("米家恒温电水壶") };
   if (/waterpuri|净水器/.test(s)) return { kind: "water-purifier", zone: "iot", model: tr("云米智能净水器") };
   if (/hood|油烟机/.test(s)) return { kind: "range-hood", zone: "iot", model: tr("米家智能油烟机") };
+  if (/gd midea air-conditioning|midea smart appliance/.test(s)) {
+    return appliance("appliance", tr("美的智能家电"));
+  }
   if (/midea|toshiba|haier|美的|东芝|海尔/.test(s) || oui.vendorId === "midea" || oui.vendorId === "toshiba") {
     return { kind: "appliance", zone: "iot", model: oui.vendorName };
   }
