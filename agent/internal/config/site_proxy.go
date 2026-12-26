@@ -38,3 +38,36 @@ func (s *SiteConfig) LatencyProxyGroups() []string {
 	}
 	return s.ProbeTargets.ProxyGroups
 }
+
+// TargetLatencyProxyGroups returns proxy groups prioritized for a specific probe target ID,
+// falling back to LatencyProxyGroups (and finally "GLOBAL") without duplicates.
+func (s *SiteConfig) TargetLatencyProxyGroups(targetID string) []string {
+	key := strings.ToLower(strings.TrimSpace(targetID))
+	var overrides []string
+	if s != nil && key != "" && len(s.ProbeTargets.TargetProxyGroups) > 0 {
+		overrides = s.ProbeTargets.TargetProxyGroups[key]
+	}
+	if len(overrides) == 0 {
+		return s.LatencyProxyGroups()
+	}
+	base := s.LatencyProxyGroups()
+	seen := make(map[string]struct{}, len(overrides)+len(base))
+	out := make([]string, 0, len(overrides)+len(base))
+	for _, list := range [][]string{overrides, base} {
+		for _, g := range list {
+			t := strings.TrimSpace(g)
+			if t == "" {
+				continue
+			}
+			if _, ok := seen[t]; ok {
+				continue
+			}
+			seen[t] = struct{}{}
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"GLOBAL"}
+	}
+	return out
+}

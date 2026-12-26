@@ -42,12 +42,12 @@ export function ProbeVendorLogo({ id, size = 16 }: { id: string; size?: number }
   }
 }
 
-const DEFAULT_VENDOR_PROBES = [
+const DEFAULT_VENDOR_PROBES: Array<{ id: string; label: string; host: string; viaProxy?: boolean }> = [
   { id: "cn", label: tr("阿里云"), host: "223.5.5.5" },
   { id: "apple", label: "Apple", host: "17.253.144.10" },
   { id: "cloudflare", label: "Cloudflare", host: "1.1.1.1" },
-  { id: "google", label: "Google", host: "8.8.8.8" },
-  { id: "github", label: "GitHub", host: "github.com" },
+  { id: "google", label: "Google", host: "google.com", viaProxy: true },
+  { id: "github", label: "GitHub", host: "github.com", viaProxy: true },
 ];
 
 /** 5-Column Pure Borderless Vendor Latency Probes */
@@ -78,10 +78,15 @@ export function VendorLatencyGrid({
               : ms < 400
                 ? "text-[var(--u5-warn)]"
                 : "text-[var(--u5-bad)]";
+        const targetLabel = hit?.host && hit.host !== def.host && def.id === "cn" ? hit.label : def.label;
+        const targetHost = hit?.host || def.host;
+        const tooltip = def.viaProxy
+          ? tr("{0}（{1}，经代理探测）", targetLabel, targetHost)
+          : `${targetLabel} (${targetHost})`;
         return (
-          <div key={def.id} title={`${hit?.host && hit.host !== def.host ? hit.label : def.label} (${hit?.host || def.host})`} className="flex flex-col items-center justify-center gap-1 py-0.5">
+          <div key={def.id} title={tooltip} className="flex flex-col items-center justify-center gap-1 py-0.5">
             <div className="flex h-[17px] items-center justify-center">
-              {hit?.host && hit.host !== def.host ? <IspCarrierLogo size={16} /> : <ProbeVendorLogo id={def.id} size={16} />}
+              {def.id === "cn" && hit?.host && hit.host !== def.host ? <IspCarrierLogo size={16} /> : <ProbeVendorLogo id={def.id} size={16} />}
             </div>
             <span className={`u5-mono text-[length:var(--u5-fs-xs)] font-medium leading-none ${toneCls}`}>{labelText}</span>
           </div>

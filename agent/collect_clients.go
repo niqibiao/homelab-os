@@ -511,6 +511,8 @@ func buildClientsAndIPv4Maps(
 	a.clients.mu.Lock()
 	defer a.clients.mu.Unlock()
 
+	now := time.Now()
+	site := a.siteConfig()
 	var list []ClientTelemetry
 	nextIPToName := make(map[string]string, len(byMAC)*2)
 	nextIPToMac := make(map[string]string, len(byMAC)*2)
@@ -522,17 +524,37 @@ func buildClientsAndIPv4Maps(
 		}
 		c.Model = a.clients.clientModels[mac]
 		if c.Model == "" {
-			c.Model = a.siteConfig().LookupTopologyModel(mac)
+			c.Model = site.LookupTopologyModel(mac)
 		}
+		hint := apHints[mac]
 		if c.Model == "" {
 			if ap, ok := apSnapshot[mac]; ok && ap.Model != "" {
 				c.Model = ap.Model
-			} else if h, ok := apHints[mac]; ok && h.Model != "" {
-				c.Model = h.Model
+			} else if hint.Model != "" {
+				c.Model = hint.Model
 			}
 		}
 		if alias, ok := a.clients.aliases[mac]; ok && alias != "" {
 			c.Alias = alias
+		}
+		_, isKnownHost := site.LookupKnownHost(mac, c.IP)
+		customExplicit := isKnownHost || hint.CustomExplicit
+		var protoName, protoModel string
+		if a.sub.lanDisc != nil && c.IP != "" {
+			if ph, ok := a.sub.lanDisc.LookupProtoHint(c.IP, now); ok {
+				protoName = ph.Name
+				protoModel = ph.Model
+				if ph.Name != "" && !gw.IsRawOrGenericClientName(ph.Name) {
+					c.DiscoveredName = ph.Name
+				}
+			}
+		}
+		fpDisplay, fpModel := gw.FingerprintDevice(mac, c.Hostname, c.Model, hint.Vendor, customExplicit, protoName, protoModel)
+		if fpDisplay != "" {
+			c.DisplayName = fpDisplay
+		}
+		if fpModel != "" && c.Model != fpModel {
+			c.Model = fpModel
 		}
 		if ap, ok := apSnapshot[mac]; ok {
 			c.UplinkNode = ap.UplinkNode
@@ -568,6 +590,8 @@ func buildClientsAndIPv4Maps(
 		if c.IP != "" {
 			if c.Alias != "" {
 				nextIPToName[c.IP] = c.Alias
+			} else if c.DisplayName != "" {
+				nextIPToName[c.IP] = c.DisplayName
 			} else if c.Hostname != "" {
 				nextIPToName[c.IP] = c.Hostname
 			}

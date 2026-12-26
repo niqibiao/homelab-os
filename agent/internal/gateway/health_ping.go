@@ -15,12 +15,14 @@ import (
 	"homelab-agent/internal/sysx"
 )
 
-// Latency targets (optional site-configured primary probe target, plus Apple,
-// Cloudflare, and Google via direct WAN ICMP; GitHub through the
-// site's proxy group, because that is the path its users really take). Probed in parallel only while someone is looking at the overview.
+// Latency targets (optional site-configured primary probe target, plus Apple and
+// Cloudflare via direct WAN ICMP; Google and GitHub through the site's proxy
+// groups, because that is the path their users really take). Probed in parallel
+// only while someone is looking at the overview.
 const (
 	HealthPingInterval   = 30 * time.Second
 	HealthPingFresh      = 90 * time.Second
+	GoogleProbeTargetURL = "https://www.gstatic.com/generate_204"
 	GitHubProbeTargetURL = "https://github.com/robots.txt"
 )
 
@@ -66,7 +68,7 @@ func NewHealthPinger(site *config.SiteConfig, ping PingFunc) *HealthPinger {
 	targets = append(targets,
 		PingTarget{ID: "apple", Label: "Apple", Host: "17.253.144.10"},
 		PingTarget{ID: "cloudflare", Label: "Cloudflare", Host: "1.1.1.1"},
-		PingTarget{ID: "google", Label: "Google", Host: "8.8.8.8"},
+		PingTarget{ID: "google", Label: "Google", Host: "google.com"},
 		PingTarget{ID: "github", Label: "GitHub", Host: "github.com"},
 	)
 	return &HealthPinger{ping: ping, Targets: targets}
@@ -80,12 +82,33 @@ func (p *HealthPinger) Attach(onPush, onPull func()) {
 	p.Mu.Unlock()
 }
 
-// ProbeHealthTarget probes github.com via Mihomo delay check and other targets via ICMP.
+// ProbeHealthTarget probes google.com and github.com via Mihomo delay check
+// and other targets via direct ICMP with a single immediate retry on timeout.
 func ProbeHealthTarget(ctx context.Context, host string, proxyGroups []string, mihomoReady bool, mihomoReqCtx func(ctx context.Context, method, path string, body io.Reader) (*http.Response, error)) (float64, string) {
-	if host == "github.com" {
+	switch host {
+	case "github.com":
 		return MihomoDelayProbe(ctx, GitHubProbeTargetURL, proxyGroups, mihomoReady, mihomoReqCtx)
+	case "google.com":
+		return MihomoDelayProbe(ctx, GoogleProbeTargetURL, proxyGroups, mihomoReady, mihomoReqCtx)
+	default:
+		return ICMPPingWithRetry(ctx, host, ICMPPing)
 	}
-	return ICMPPing(ctx, host)
+}
+
+// ICMPPingWithRetry runs pingFn once and retries immediately at most once when
+// the first packet reports PingTimeout, avoiding false red alerts on transient
+// single-packet WAN ICMP drops without using non-portable sub-second -i flags.
+func ICMPPingWithRetry(ctx context.Context, host string, pingFn PingFunc) (float64, string) {
+	if pingFn == nil {
+		return 0, PingUnavailable
+	}
+	totalCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	ms, state := pingFn(totalCtx, host)
+	if state == PingTimeout && totalCtx.Err() == nil {
+		return pingFn(totalCtx, host)
+	}
+	return ms, state
 }
 
 func MihomoDelayProbe(ctx context.Context, targetURL string, groups []string, mihomoReady bool, mihomoReqCtx func(ctx context.Context, method, path string, body io.Reader) (*http.Response, error)) (float64, string) {

@@ -18,6 +18,7 @@ const OUI_TABLE: Record<string, OuiVendorInfo> = {
   "8C:26:AA": { vendorId: "apple", vendorName: "Apple TV / HomePod", shortName: "Apple", country: "US", accent: "#94A3B8" },
   "D0:A6:37": { vendorId: "apple", vendorName: "Apple iPhone", shortName: "Apple", country: "US", accent: "#94A3B8" },
   "C8:69:CD": { vendorId: "apple", vendorName: "Apple, Inc.", shortName: "Apple", country: "US", accent: "#94A3B8" },
+  "1C:8E:2A": { vendorId: "apple", vendorName: "Apple, Inc.", shortName: "Apple", country: "US", accent: "#94A3B8" },
 
   // Xiaomi / Redmi / Mijia / Ecosystem
   "50:4F:3B": { vendorId: "xiaomi", vendorName: "Xiaomi Communications (Wi-Fi 7)", shortName: "Xiaomi", country: "CN", accent: "#FF6900" },
@@ -57,6 +58,14 @@ const OUI_TABLE: Record<string, OuiVendorInfo> = {
   "00:1B:21": { vendorId: "intel", vendorName: "Intel Corporate (I226-V)", shortName: "Intel", country: "US", accent: "#0071C5" },
   "38:54:39": { vendorId: "xgimi", vendorName: "极米科技 XGIMI (智能投影)", shortName: "XGIMI", country: "CN", accent: "#0EA5E9" },
   "CC:D8:43": { vendorId: "xiaomi", vendorName: "小米米家智能摄像机", shortName: "Mijia", country: "CN", accent: "#FF6900" },
+  "CC:B5:D1": { vendorId: "xiaomi", vendorName: "Xiaomi / Mijia IoT", shortName: "Mijia", country: "CN", accent: "#FF6900" },
+  "D4:43:8A": { vendorId: "xiaomi", vendorName: "Xiaomi / MiBT IoT", shortName: "Mijia", country: "CN", accent: "#FF6900" },
+  "34:29:EF": { vendorId: "haier", vendorName: "Qingdao Haier Technology", shortName: "Haier", country: "CN", accent: "#005AAA" },
+  "60:18:03": { vendorId: "daikin", vendorName: "Daikin Air-conditioning", shortName: "Daikin", country: "JP", accent: "#0097E0" },
+  "70:86:CE": { vendorId: "midea", vendorName: "GD Midea Air-Conditioning", shortName: "Midea", country: "CN", accent: "#0092D8" },
+  "CC:50:E3": { vendorId: "espressif", vendorName: "Espressif Inc.", shortName: "Espressif", country: "CN", accent: "#E7352C" },
+  "1C:2F:A2": { vendorId: "cvte", vendorName: "Guangzhou Shiyuan Electronic", shortName: "CVTE", country: "CN", accent: "#2563EB" },
+  "FC:CD:2F": { vendorId: "xmitech", vendorName: "XMitech", shortName: "XMitech", country: "CN", accent: "#64748B" },
   "4C:A9:19": { vendorId: "tuya", vendorName: "涂鸦智能 Tuya Smart IoT", shortName: "Tuya", country: "CN", accent: "#F97316" },
 };
 

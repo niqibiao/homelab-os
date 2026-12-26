@@ -6,6 +6,7 @@ import {
   IconLaptop as Laptop,
   IconMinus as Minus,
   IconPlus as Plus,
+  IconRoute as RouteIcon,
   IconServer as Server,
   IconTv as Tv,
   IconWifi as Wifi,
@@ -275,7 +276,7 @@ function TopologyBackboneCard({
               onSelectClient(node.clientId);
             }
           }}
-          className={`flex h-full w-full flex-col items-center justify-center rounded-[var(--u5-r-panel)] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-1.5 text-center shadow-xs transition-colors ${
+          className={`flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-[var(--u5-r-panel)] border border-[var(--u5-border)] bg-[var(--u5-surface)] px-2.5 py-1.5 text-center shadow-xs transition-colors ${
             clickable ? "cursor-pointer hover:border-[var(--u5-blue)]" : "cursor-default"
           }`}
         >
@@ -298,10 +299,10 @@ function TopologyBackboneCard({
             </div>
           )}
           {(node.subtitle || node.portLabel) && (
-            <div className="u5-mono mt-0.5 flex max-w-full shrink-0 items-center justify-center gap-1 leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
-              {node.subtitle && <span className="truncate">{node.subtitle}</span>}
+            <div className="u5-mono mt-0.5 flex w-full min-w-0 max-w-full shrink-0 items-center justify-center gap-1 leading-tight text-[length:var(--u5-fs-xs)] text-[var(--u5-ink-3)]">
+              {node.subtitle && <span className="min-w-0 truncate">{node.subtitle}</span>}
               {node.portLabel && (
-                <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 font-semibold text-[var(--u5-blue)]">
+                <span className="shrink-0 whitespace-nowrap rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1 py-0.5 font-semibold text-[var(--u5-blue)]">
                   {node.portLabel}
                 </span>
               )}
@@ -370,7 +371,7 @@ function TopologyClientCard({
           }
         }}
         aria-pressed={node.clientId && onSpotlight ? selected : undefined}
-        className={`flex h-full w-full items-center gap-2 rounded-[var(--u5-r-sm)] border px-2 py-1.5 text-left transition-colors ${
+        className={`flex h-full w-full items-center gap-2 overflow-hidden rounded-[var(--u5-r-sm)] border px-2 py-1.5 text-left transition-colors ${
           clickable ? "cursor-pointer" : "cursor-default"
         } ${
           selected
@@ -397,7 +398,7 @@ function TopologyClientCard({
             )}
           </div>
           <div className="u5-mono flex min-w-0 items-center justify-between gap-1.5 whitespace-nowrap text-[length:var(--u5-fs-xs)]">
-            <span className="flex items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span className={isIdle ? "text-[var(--u5-ink-3)]/65" : "text-[var(--rate-up)]"}>
                 ↑{rateLabel(node.txMbps, true)}
               </span>
@@ -406,8 +407,14 @@ function TopologyClientCard({
               </span>
             </span>
             {node.roleBadge && (
-              <span className="shrink-0 whitespace-nowrap rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-blue)]">
-                {node.roleBadge}
+              <span
+                role="img"
+                data-role-badge="side-router"
+                title={node.roleBadge}
+                aria-label={node.roleBadge}
+                className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[var(--u5-r-xs)] border border-[color-mix(in_srgb,var(--u5-blue)_28%,transparent)] bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]"
+              >
+                <RouteIcon size={11} strokeWidth={2.2} />
               </span>
             )}
           </div>

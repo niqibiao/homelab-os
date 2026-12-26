@@ -36,12 +36,14 @@ type StationInfo struct {
 // RouterClientHint holds identity hints harvested from router DHCP leases, static lists, and client tables.
 // It never implies online state for wired clients.
 type RouterClientHint struct {
-	MAC          string
-	IP           string
-	Hostname     string
-	Model        string
-	FixedIP      bool
-	DeviceTypeID int
+	MAC            string
+	IP             string
+	Hostname       string
+	Model          string
+	Vendor         string
+	CustomExplicit bool
+	FixedIP        bool
+	DeviceTypeID   int
 }
 
 // AsuswrtSnapshot bundles parsed wireless stations, router client hints, and radio summaries.

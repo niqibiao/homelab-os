@@ -242,6 +242,8 @@ export interface LiveTelemetryPayload {
     mac: string;
     ip: string;
     hostname: string;
+    displayName?: string;
+    discoveredName?: string;
     alias?: string;
     model?: string;
     role?: string;

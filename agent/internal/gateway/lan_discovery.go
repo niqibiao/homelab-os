@@ -329,6 +329,7 @@ type LANDiscoverer struct {
 	mu            sync.Mutex
 	verifiedAlive map[string]time.Time
 	ptr           *ReverseDNSCache
+	proto         *ProtoDiscoveryCache
 	probeFunc     func(ctx context.Context, ip string) bool
 	readNeighFunc func(ctx context.Context) (string, error)
 	settleDelay   time.Duration
@@ -339,6 +340,7 @@ func NewLANDiscoverer() *LANDiscoverer {
 	return &LANDiscoverer{
 		verifiedAlive: make(map[string]time.Time, 64),
 		ptr:           NewReverseDNSCache(nil),
+		proto:         NewProtoDiscoveryCache(),
 		probeFunc:     defaultProbeLANHost,
 		readNeighFunc: defaultReadBrLANNeigh,
 		settleDelay:   sweepSettle,
@@ -370,6 +372,14 @@ func (d *LANDiscoverer) LookupPTRCached(ctx context.Context, ip string) string {
 		return ""
 	}
 	return d.ptr.LookupCached(ctx, ip)
+}
+
+// LookupProtoHint returns a fresh cached mDNS/SSDP/NetBIOS discovery hint for ip without blocking.
+func (d *LANDiscoverer) LookupProtoHint(ip string, now time.Time) (ProtoDiscoveryHint, bool) {
+	if d == nil || d.proto == nil {
+		return ProtoDiscoveryHint{}, false
+	}
+	return d.proto.Lookup(ip, now)
 }
 
 // IsRecentlyVerified reports whether ip was verified alive within the last sweep window.
@@ -455,6 +465,17 @@ func (d *LANDiscoverer) SweepOnce(parent context.Context, site *config.SiteConfi
 	now := time.Now()
 	expires := now.Add(site.LANDiscoveryInterval() + 45*time.Second)
 	d.applyNeighSweepResult(neighOut, responded, now, expires)
+	if d.proto != nil && parent.Err() == nil {
+		d.mu.Lock()
+		aliveIPs := make([]string, 0, len(d.verifiedAlive))
+		for ip, exp := range d.verifiedAlive {
+			if now.Before(exp) {
+				aliveIPs = append(aliveIPs, ip)
+			}
+		}
+		d.mu.Unlock()
+		d.proto.DiscoverOnce(parent, site, aliveIPs)
+	}
 }
 
 func (d *LANDiscoverer) applyNeighSweepResult(neighOut string, responded map[string]bool, now, expires time.Time) {

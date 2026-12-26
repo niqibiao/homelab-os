@@ -5,6 +5,7 @@ import {
   IconChevronRight as ChevronRight,
   IconHome as Home,
   IconLaptop as Laptop,
+  IconRoute as RouteIcon,
   IconTv as Tv,
   IconWifi as Wifi,
 } from "../v5/KubaiIcons";
@@ -122,8 +123,14 @@ function MemberRows({ members, onSelectClient }: { members: CascadeMemberModel[]
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate text-[length:var(--u5-fs-sm)] font-medium text-[var(--u5-ink)]">{m.title}</span>
                 {m.roleBadge && (
-                  <span className="shrink-0 rounded-[var(--u5-r-xs)] bg-[var(--u5-blue-soft)] px-1.5 py-0.5 text-[length:var(--u5-fs-xs)] font-semibold text-[var(--u5-blue)]">
-                    {m.roleBadge}
+                  <span
+                    role="img"
+                    data-role-badge="side-router"
+                    title={m.roleBadge}
+                    aria-label={m.roleBadge}
+                    className="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[var(--u5-r-xs)] border border-[color-mix(in_srgb,var(--u5-blue)_28%,transparent)] bg-[var(--u5-blue-soft)] text-[var(--u5-blue)]"
+                  >
+                    <RouteIcon size={11} strokeWidth={2.2} />
                   </span>
                 )}
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${m.online ? "bg-[var(--u5-ok)]" : "bg-[var(--u5-offline)]"}`} />

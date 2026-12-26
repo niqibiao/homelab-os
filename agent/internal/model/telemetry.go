@@ -178,11 +178,13 @@ type DiskTelemetry struct {
 }
 
 type ClientTelemetry struct {
-	MAC           string    `json:"mac"`
-	IP            string    `json:"ip"`
-	Hostname      string    `json:"hostname"`
-	Alias         string    `json:"alias,omitempty"`
-	Model         string    `json:"model,omitempty"`
+	MAC            string    `json:"mac"`
+	IP             string    `json:"ip"`
+	Hostname       string    `json:"hostname"`
+	DisplayName    string    `json:"displayName,omitempty"`
+	DiscoveredName string    `json:"discoveredName,omitempty"`
+	Alias          string    `json:"alias,omitempty"`
+	Model          string    `json:"model,omitempty"`
 	Role          string    `json:"role,omitempty"`
 	FixedIP       bool      `json:"fixedIp"`
 	Online        bool      `json:"online"`

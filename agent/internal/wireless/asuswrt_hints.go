@@ -170,6 +170,56 @@ func parseNmpClientJSON(raw string, macSet map[string]bool, typeIDs map[string]i
 	return out
 }
 
+func looksLikeRawOrVendorName(s, dhcpName, vc, nmpVendor string) bool {
+	if s == "" {
+		return false
+	}
+	if vc != "" && strings.EqualFold(s, vc) {
+		return true
+	}
+	low := strings.ToLower(strings.TrimSpace(s))
+	if nmpVendor != "" {
+		vLow := strings.ToLower(strings.TrimSpace(nmpVendor))
+		if strings.HasPrefix(vLow, low) && len(low) >= 4 {
+			return true
+		}
+	}
+	if dhcpName != "" && strings.EqualFold(s, dhcpName) {
+		return true
+	}
+	// Truncated OUI/vendor names or raw device placeholders commonly auto-filled by router UIs.
+	for _, prefix := range []string{
+		"guangzhou shiyuan electronic",
+		"gd midea air-conditioning",
+		"qingdao haier technology",
+		"daikin air-conditioning",
+		"beijing xiaomi mobile",
+		"espressif",
+		"ieee registration authority",
+		"nintendo co",
+		"telrad",
+		"msft ",
+		"android-dhcp-",
+		"uplus-haier-",
+		"aupu-bhf_light-",
+		"chuangmi-plug-",
+		"orvibo-",
+		"dta117",
+		"xmitech-batcam",
+		"sc-ai",
+		"midea_",
+	} {
+		if strings.HasPrefix(low, prefix) {
+			return true
+		}
+	}
+	switch low {
+	case "iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown":
+		return true
+	}
+	return false
+}
+
 func parseRouterHints(sections map[string]string) (map[string]RouterClientHint, map[string]int) {
 	macSet := make(map[string]bool)
 	fixedMACs := make(map[string]bool)
@@ -196,12 +246,12 @@ func parseRouterHints(sections map[string]string) (map[string]RouterClientHint, 
 		nmpVendor := cleanClientText(nmp.Vendor)
 		nmpName := cleanClientText(nmp.Name)
 
-		customLooksVendor := custom != "" &&
-			((vc != "" && strings.EqualFold(custom, vc)) || (nmpVendor != "" && strings.HasPrefix(strings.ToLower(nmpVendor), strings.ToLower(custom))))
+		customLooksRawOrVendor := looksLikeRawOrVendorName(custom, dhcpName, vc, nmpVendor)
+		customExplicit := custom != "" && !customLooksRawOrVendor
 
 		var bestName string
 		switch {
-		case custom != "" && !(customLooksVendor && dhcpName != ""):
+		case custom != "" && !(customLooksRawOrVendor && dhcpName != ""):
 			bestName = custom
 		case staticNames[mac] != "":
 			bestName = staticNames[mac]
@@ -220,17 +270,23 @@ func parseRouterHints(sections map[string]string) (map[string]RouterClientHint, 
 		if ip == "" {
 			ip = clIPs[mac]
 		}
+		vendorHint := ""
+		if nmpVendor != "" && !isGenericVendorPlaceholder(nmpVendor) {
+			vendorHint = nmpVendor
+		}
 		modelHint := asusDeviceTypeModel(typeIDs[mac])
-		if modelHint == "" && nmpVendor != "" && !isGenericVendorPlaceholder(nmpVendor) {
-			modelHint = nmpVendor
+		if modelHint == "" && vendorHint != "" {
+			modelHint = vendorHint
 		}
 		hints[mac] = RouterClientHint{
-			MAC:          mac,
-			IP:           ip,
-			Hostname:     bestName,
-			Model:        modelHint,
-			FixedIP:      fixedMACs[mac],
-			DeviceTypeID: typeIDs[mac],
+			MAC:            mac,
+			IP:             ip,
+			Hostname:       bestName,
+			Model:          modelHint,
+			Vendor:         vendorHint,
+			CustomExplicit: customExplicit,
+			FixedIP:        fixedMACs[mac],
+			DeviceTypeID:   typeIDs[mac],
 		}
 	}
 	return hints, clRSSIs

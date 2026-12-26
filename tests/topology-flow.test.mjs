@@ -309,3 +309,13 @@ test("opticalModem renders between WAN and primaryRouter with downlink label, ex
   const vModem = vGraph.nodes.find((n) => n.id === "optical-modem");
   assert.ok(vModem && vModem.y > vGraph.nodes.find((n) => n.id === "isp").y && vModem.y < vGraph.nodes.find((n) => n.id === "primary-router").y);
 });
+
+test("topology side router roleBadge renders as compact icon badge with accessible title and aria-label", () => {
+  for (const rel of ["src/features/topology/TopologyNodeOverlay.tsx", "src/components/observe/MobileCascadeTopology.tsx"]) {
+    const code = read(rel);
+    assert.match(code, /data-role-badge="side-router"/);
+    assert.match(code, /title=\{(?:node|m)\.roleBadge\}/);
+    assert.match(code, /aria-label=\{(?:node|m)\.roleBadge\}/);
+    assert.doesNotMatch(code, />\s*\{(?:node|m)\.roleBadge\}\s*<\//);
+  }
+});

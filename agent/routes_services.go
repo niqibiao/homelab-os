@@ -512,12 +512,15 @@ func (b aiBackend) ListDevices(_ context.Context, req mcp.DeviceListRequest, act
 			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(c.Alias + " " + c.Hostname + " " + c.Model + " " + c.IP + " " + c.MAC)
+			hay := strings.ToLower(c.Alias + " " + c.DisplayName + " " + c.DiscoveredName + " " + c.Hostname + " " + c.Model + " " + c.IP + " " + c.MAC)
 			if !strings.Contains(hay, q) {
 				continue
 			}
 		}
 		name := c.Alias
+		if name == "" && c.DisplayName != "" {
+			name = mcp.SanitizeDeviceHostname(c.DisplayName)
+		}
 		if name == "" {
 			name = mcp.SanitizeDeviceHostname(c.Hostname)
 		}
@@ -610,6 +613,9 @@ func (b aiBackend) GetDevice(_ context.Context, req mcp.DeviceGetRequest, actor 
 				return mcp.DeviceDetailResult{}, err
 			}
 			name := c.Alias
+			if name == "" && c.DisplayName != "" {
+				name = mcp.SanitizeDeviceHostname(c.DisplayName)
+			}
 			if name == "" {
 				name = mcp.SanitizeDeviceHostname(c.Hostname)
 			}

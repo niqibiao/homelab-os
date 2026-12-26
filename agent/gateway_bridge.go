@@ -256,7 +256,14 @@ func (g gatewayBridge) healthSampler(h *HealthHistory) {
 	})
 }
 func (g gatewayBridge) probeHealthTarget(c context.Context, h string) (float64, string) {
-	return gw.ProbeHealthTarget(c, h, g.a.siteConfig().LatencyProxyGroups(), g.a != nil && strings.TrimSpace(g.a.life.cfg.MihomoURL) != "" && g.a.life.httpClient != nil, opsBridge(g).mihomoReqCtx)
+	targetID := ""
+	switch h {
+	case "google.com":
+		targetID = "google"
+	case "github.com":
+		targetID = "github"
+	}
+	return gw.ProbeHealthTarget(c, h, g.a.siteConfig().TargetLatencyProxyGroups(targetID), g.a != nil && strings.TrimSpace(g.a.life.cfg.MihomoURL) != "" && g.a.life.httpClient != nil, opsBridge(g).mihomoReqCtx)
 }
 func (g gatewayBridge) watchWANAddresses()          { g.a.gwEnv().WatchWAN(g.a.life.ctx) }
 func (g gatewayBridge) auditWAN(e wanTimelineEvent) { gw.AuditWAN(e, g.a.recordAudit) }

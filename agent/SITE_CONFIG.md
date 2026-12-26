@@ -85,7 +85,8 @@ When `driveRoots` is omitted, Drive defaults to an empty root list (fail-closed)
 | `probeTargets.extraTcp` | `string[]` | Extra `host:port` TCP targets probed by guardian. |
 | `probeTargets.localDns` | `string` | Local DNS server address for guardian resolution checks (default `127.0.0.1:53`). |
 | `probeTargets.pingHosts` | `string[]` | Public IP addresses pinged to tell whether the line is up, the first one also gives the WAN latency. Names and LAN addresses are ignored; `1.1.1.1` and `8.8.8.8` are asked when these stay silent (shorthand array form `["198.51.100.53"]` is also accepted). |
-| `probeTargets.proxyGroups` | `string[]` | Mihomo groups whose current exit is shown in the latency panel (default `["GLOBAL"]`). |
+| `probeTargets.proxyGroups` | `string[]` | Mihomo groups tried in order to measure proxied targets (default `["GLOBAL"]`). |
+| `probeTargets.targetProxyGroups` | `object` | Optional per-target map of probe target ID (e.g. `"google"`, `"github"`) to preferred Mihomo groups; falls back to `probeTargets.proxyGroups` when unset or missing. |
 | `speedNodeLabel` | `string` | Display label for WAN speedtest node (default `"外网测速节点"`). |
 
 ### 8. Speed Test & Proxy View (`speedTest`, `proxyView`)

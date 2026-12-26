@@ -1,7 +1,10 @@
 import { tr } from "../../i18n/index.ts";
 import { useMemo, useState } from "react";
 import {
+  IconArrowDown as ArrowDown,
+  IconArrowUp as ArrowUp,
   IconChevronRight as ChevronRight,
+  IconChevronsUpDown as ChevronsUpDown,
   IconTimeMachine as TimeMachine,
   IconSearch as Search,
 } from "../../components/v5/KubaiIcons";
@@ -11,6 +14,13 @@ import { deviceControlState, type ControlStatus } from "../../components/control
 import { wifiSignalTextClass } from "../../lib/signalTone";
 import { CapsuleSeg, InlineSparkline, MobileGlassHeader, OutlineSeg, SignalBars, fmtCompactRate, fmtGb } from "../../components/v5/UniFiPrimitives";
 import type { ClientsSubTab } from "../../components/v5/ClientsV5";
+import {
+  DEFAULT_CLIENT_SORT,
+  sortClients,
+  toggleClientSort,
+  type ClientSortKey,
+  type ClientSortState,
+} from "./clientSort";
 
 interface ClientListViewProps {
   snap: NetworkSnapshot;
@@ -327,6 +337,47 @@ function ClientMobileRow({
   );
 }
 
+function SortableHeaderCell({
+  sortKey,
+  label,
+  sort,
+  align = "left",
+  onSort,
+}: {
+  sortKey: ClientSortKey;
+  label: string;
+  sort: ClientSortState;
+  align?: "left" | "right";
+  onSort: (key: ClientSortKey) => void;
+}) {
+  const active = sort.key === sortKey;
+  const ariaSort = active ? (sort.dir === "asc" ? "ascending" : "descending") : "none";
+  return (
+    <th aria-sort={ariaSort} className={align === "right" ? "text-right" : undefined}>
+      <button
+        type="button"
+        data-sort-key={sortKey}
+        aria-label={tr("按{0}排序", label)}
+        onClick={() => onSort(sortKey)}
+        className={`group inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-[var(--u5-r-xs)] py-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--u5-blue)] ${
+          align === "right" ? "ml-auto justify-end" : "justify-start"
+        } ${active ? "text-[var(--u5-blue)]" : "text-[var(--u5-ink-3)] hover:text-[var(--u5-ink)]"}`}
+      >
+        <span>{label}</span>
+        {active ? (
+          sort.dir === "asc" ? (
+            <ArrowUp size={12} strokeWidth={2.2} className="shrink-0" />
+          ) : (
+            <ArrowDown size={12} strokeWidth={2.2} className="shrink-0" />
+          )
+        ) : (
+          <ChevronsUpDown size={12} strokeWidth={1.85} className="shrink-0 opacity-55 transition-opacity group-hover:opacity-100" />
+        )}
+      </button>
+    </th>
+  );
+}
+
 type ClientScope = "all" | "online" | "5g" | "2.4g" | "wired" | "managed";
 
 export function ClientListView({
@@ -341,7 +392,7 @@ export function ClientListView({
 }: ClientListViewProps) {
   const [scope, setScope] = useState<ClientScope>("all");
   const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"traffic" | "rate" | "name">("traffic");
+  const [sort, setSort] = useState<ClientSortState>(DEFAULT_CLIENT_SORT);
 
   const counts = useMemo(() => {
     const all = snap.clients.length;
@@ -355,36 +406,22 @@ export function ClientListView({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return snap.clients
-      .filter((c) => {
-        if (scope === "online" && !c.online) return false;
-        if (scope === "5g" && c.band !== "5g") return false;
-        if (scope === "2.4g" && c.band !== "2.4g" && c.band !== "iot") return false;
-        if (scope === "wired" && c.band !== "wired") return false;
-        if (scope === "managed" && !managedClient(c)) return false;
-        if (q) {
-          const hay = `${c.alias || ""} ${c.name} ${c.hostname} ${c.ip} ${c.mac} ${c.model}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (a.online !== b.online) return a.online ? -1 : 1;
-        if (sortBy === "rate") {
-          const score = (x: ClientDevice) =>
-            typeof x.rxMbps === "number" || typeof x.txMbps === "number"
-              ? (typeof x.rxMbps === "number" ? x.rxMbps : 0) + (typeof x.txMbps === "number" ? x.txMbps : 0)
-              : -1;
-          return score(b) - score(a);
-        }
-        if (sortBy === "name") return (a.alias || a.name).localeCompare(b.alias || b.name, "zh-CN");
-        const traffic = (x: ClientDevice) =>
-          typeof x.totalRxGb === "number" || typeof x.totalTxGb === "number"
-            ? (typeof x.totalRxGb === "number" ? x.totalRxGb : 0) + (typeof x.totalTxGb === "number" ? x.totalTxGb : 0)
-            : -1;
-        return traffic(b) - traffic(a);
-      });
-  }, [snap.clients, scope, query, sortBy, managedClient]);
+    const matched = snap.clients.filter((c) => {
+      if (scope === "online" && !c.online) return false;
+      if (scope === "5g" && c.band !== "5g") return false;
+      if (scope === "2.4g" && c.band !== "2.4g" && c.band !== "iot") return false;
+      if (scope === "wired" && c.band !== "wired") return false;
+      if (scope === "managed" && !managedClient(c)) return false;
+      if (q) {
+        const hay = `${c.alias || ""} ${c.name} ${c.hostname} ${c.ip} ${c.mac} ${c.model}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+    return sortClients(matched, sort, snap.apNodes);
+  }, [snap.clients, snap.apNodes, scope, query, sort, managedClient]);
+
+  const handleSortColumn = (key: ClientSortKey) => setSort((cur) => toggleClientSort(cur, key));
 
   const isClientPaused = (c: ClientDevice) =>
     control && c.mac ? deviceControlState(control, c.mac) === "paused" : Boolean(c.internetPaused);
@@ -492,13 +529,6 @@ export function ClientListView({
           <span>
             {tr("全网下行")}{" "}<strong className="font-medium text-[var(--rate-down)]">{fmtCompactRate(snap.router.wan1DownMbps)}</strong>
           </span>
-          <button
-            type="button"
-            onClick={() => setSortBy((s) => (s === "traffic" ? "rate" : s === "rate" ? "name" : "traffic"))}
-            className="font-medium text-[var(--u5-blue)] hover:underline"
-          >
-            {sortBy === "traffic" ? tr("按累计流量 ▾") : sortBy === "rate" ? tr("按实时速率 ▾") : tr("按名称排序 ▾")}
-          </button>
         </div>
       </div>
 
@@ -516,13 +546,13 @@ export function ClientListView({
             </colgroup>
             <thead>
               <tr>
-                <th>{tr("终端设备")}</th>
-                <th>{tr("IP 地址")}</th>
-                <th>{tr("接入上联")}</th>
-                <th>{tr("信号体验")}</th>
-                <th>{tr("代理出口")}</th>
-                <th>{tr("实时速率")}</th>
-                <th className="text-right">{tr("累计流量")}</th>
+                <SortableHeaderCell sortKey="name" label={tr("终端设备")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="ip" label={tr("IP 地址")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="uplink" label={tr("接入上联")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="signal" label={tr("信号体验")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="policy" label={tr("代理出口")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="rate" label={tr("实时速率")} sort={sort} onSort={handleSortColumn} />
+                <SortableHeaderCell sortKey="traffic" label={tr("累计流量")} sort={sort} align="right" onSort={handleSortColumn} />
               </tr>
             </thead>
             <tbody>

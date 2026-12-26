@@ -613,6 +613,53 @@ func TestHealthHistoryQueryQualityAndPinger(t *testing.T) {
 	if st != PingOK || ms != 42.7 {
 		t.Fatalf("ProbeHealthTarget github: ms=%v st=%s", ms, st)
 	}
+	// Google also routes through Mihomo delay check with GoogleProbeTargetURL.
+	var gotGooglePath, gotGoogleURL string
+	ms, st = ProbeHealthTarget(context.Background(), "google.com", []string{"GoogleGrp", "Proxy"}, true, func(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+		gotGooglePath, gotGoogleURL = path, path
+		return mkResp(http.StatusOK, `{"delay":88.4}`), nil
+	})
+	if st != PingOK || ms != 88.4 || !strings.HasPrefix(gotGooglePath, "/proxies/GoogleGrp/delay?") || !strings.Contains(gotGoogleURL, "gstatic.com%2Fgenerate_204") {
+		t.Fatalf("ProbeHealthTarget google: ms=%v st=%s path=%q", ms, st, gotGooglePath)
+	}
+	// ICMPPingWithRetry retries exactly once on PingTimeout and recovers on second success.
+	attempts := 0
+	ms, st = ICMPPingWithRetry(context.Background(), "192.0.2.1", func(ctx context.Context, host string) (float64, string) {
+		attempts++
+		if attempts == 1 {
+			return 0, PingTimeout
+		}
+		return 18.5, PingOK
+	})
+	if attempts != 2 || st != PingOK || ms != 18.5 {
+		t.Fatalf("ICMPPingWithRetry recover: attempts=%d ms=%v st=%s", attempts, ms, st)
+	}
+	// Double timeout reports PingTimeout.
+	attempts = 0
+	if _, st = ICMPPingWithRetry(context.Background(), "192.0.2.1", func(ctx context.Context, host string) (float64, string) {
+		attempts++
+		return 0, PingTimeout
+	}); attempts != 2 || st != PingTimeout {
+		t.Fatalf("ICMPPingWithRetry double timeout: attempts=%d st=%s", attempts, st)
+	}
+	// PingUnavailable does not retry.
+	attempts = 0
+	if _, st = ICMPPingWithRetry(context.Background(), "192.0.2.1", func(ctx context.Context, host string) (float64, string) {
+		attempts++
+		return 0, PingUnavailable
+	}); attempts != 1 || st != PingUnavailable {
+		t.Fatalf("ICMPPingWithRetry unavailable: attempts=%d st=%s", attempts, st)
+	}
+	// Cancelled context stops before calling pingFn.
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	attempts = 0
+	if _, st = ICMPPingWithRetry(cancelledCtx, "192.0.2.1", func(ctx context.Context, host string) (float64, string) {
+		attempts++
+		return 0, PingTimeout
+	}); attempts != 1 || st != PingTimeout {
+		t.Fatalf("ICMPPingWithRetry cancelled: attempts=%d st=%s", attempts, st)
+	}
 	if _, st := MihomoDelayProbe(context.Background(), GitHubProbeTargetURL, []string{"G"}, true, func(context.Context, string, string, io.Reader) (*http.Response, error) {
 		return mkResp(http.StatusGatewayTimeout, `timeout`), nil
 	}); st != PingTimeout {

@@ -333,4 +333,33 @@ func TestNilSiteConfigSafe(t *testing.T) {
 	if s.RescueAddr() != "127.0.0.1:4443" || s.SpeedNodeDisplayLabel() != DefaultSpeedNodeLabel {
 		t.Fatal("nil receiver fallback failed")
 	}
+	if g := s.TargetLatencyProxyGroups("google"); len(g) != 1 || g[0] != "GLOBAL" {
+		t.Fatalf("nil receiver TargetLatencyProxyGroups = %v, want [GLOBAL]", g)
+	}
+}
+
+func TestTargetLatencyProxyGroups(t *testing.T) {
+	dir := t.TempDir()
+	raw := `{
+		"probeTargets": {
+			"proxyGroups": [" Primary ", "Fallback", "Primary", ""],
+			"targetProxyGroups": {
+				" Google ": [" TargetGrp ", "Fallback", "TargetGrp", ""],
+				"empty": ["  "]
+			}
+		}
+	}`
+	if err := os.WriteFile(filepath.Join(dir, "site.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Load(dir)
+	if got := cfg.TargetLatencyProxyGroups("google"); len(got) != 3 || got[0] != "TargetGrp" || got[1] != "Fallback" || got[2] != "Primary" {
+		t.Fatalf("google groups = %v, want [TargetGrp Fallback Primary]", got)
+	}
+	if got := cfg.TargetLatencyProxyGroups("github"); len(got) != 2 || got[0] != "Primary" || got[1] != "Fallback" {
+		t.Fatalf("github fallback groups = %v, want [Primary Fallback]", got)
+	}
+	if got := cfg.TargetLatencyProxyGroups("empty"); len(got) != 2 || got[0] != "Primary" || got[1] != "Fallback" {
+		t.Fatalf("empty override groups = %v, want [Primary Fallback]", got)
+	}
 }

@@ -458,7 +458,7 @@ func TestHealthPingOnlyRunsForViewers(t *testing.T) {
 	p := NewHealthPinger(func(_ context.Context, host string) (float64, string) {
 		calls.Add(1)
 		switch host {
-		case "8.8.8.8":
+		case "google.com":
 			return 0, pingTimeout
 		case "1.1.1.1":
 			return 0, pingUnavailable
@@ -578,6 +578,33 @@ func TestAgentProbeHealthTargetMihomoGitHub(t *testing.T) {
 		ms, state := (gatewayBridge{a}).probeHealthTarget(context.Background(), "github.com")
 		if state != pingUnavailable || ms != 0 {
 			t.Fatalf("got (%v, %q), want (0, unavailable)", ms, state)
+		}
+	})
+
+	t.Run("prefers targetProxyGroups override for google.com and falls back on 404", func(t *testing.T) {
+		prev := activeSite()
+		override := *prev
+		override.ProbeTargets.ProxyGroups = []string{"Dev", "Proxy"}
+		override.ProbeTargets.TargetProxyGroups = map[string][]string{"google": {"AiGroup"}}
+		setActiveSite(&override)
+		t.Cleanup(func() { setActiveSite(prev) })
+
+		var seen []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seen = append(seen, r.URL.Path)
+			if r.URL.Path == "/proxies/AiGroup/delay" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"delay":91}`))
+		}))
+		defer srv.Close()
+
+		a := &Agent{life: agentLifecycle{cfg: Config{MihomoURL: srv.URL}, httpClient: srv.Client()}}
+		ms, state := (gatewayBridge{a}).probeHealthTarget(context.Background(), "google.com")
+		if state != pingOK || ms != 91 || len(seen) != 2 || seen[0] != "/proxies/AiGroup/delay" || seen[1] != "/proxies/Dev/delay" {
+			t.Fatalf("got (%v, %q, seen=%v), want (91, ok, [AiGroup Dev])", ms, state, seen)
 		}
 	})
 }

@@ -49,8 +49,10 @@ type ProbeTargets struct {
 	ExtraTCP     []string `json:"extraTcp,omitempty"`
 	LocalDNS     string   `json:"localDns,omitempty"`
 	PingHosts    []string `json:"pingHosts,omitempty"`
-	// ProxyGroups are tried in order, the first existing one measures GitHub.
+	// ProxyGroups are tried in order, the first existing one measures proxied targets.
 	ProxyGroups []string `json:"proxyGroups,omitempty"`
+	// TargetProxyGroups optionally overrides ProxyGroups per probe target ID (e.g. "google", "github").
+	TargetProxyGroups map[string][]string `json:"targetProxyGroups,omitempty"`
 }
 
 // UnmarshalJSON accepts either the full ProbeTargets object or a []string shorthand
@@ -106,6 +108,44 @@ func (s *SiteConfig) normalizeStorage() {
 		}
 		s.ProbeTargets.PingHosts = cleaned
 	}
+	if len(s.ProbeTargets.ProxyGroups) > 0 {
+		s.ProbeTargets.ProxyGroups = cleanUniqueStrings(s.ProbeTargets.ProxyGroups)
+	}
+	if len(s.ProbeTargets.TargetProxyGroups) > 0 {
+		normalized := make(map[string][]string, len(s.ProbeTargets.TargetProxyGroups))
+		for rawID, rawGroups := range s.ProbeTargets.TargetProxyGroups {
+			id := strings.ToLower(strings.TrimSpace(rawID))
+			if id == "" {
+				continue
+			}
+			groups := cleanUniqueStrings(rawGroups)
+			if len(groups) > 0 {
+				normalized[id] = groups
+			}
+		}
+		if len(normalized) > 0 {
+			s.ProbeTargets.TargetProxyGroups = normalized
+		} else {
+			s.ProbeTargets.TargetProxyGroups = nil
+		}
+	}
+}
+
+func cleanUniqueStrings(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		t := strings.TrimSpace(raw)
+		if t == "" {
+			continue
+		}
+		if _, ok := seen[t]; ok {
+			continue
+		}
+		seen[t] = struct{}{}
+		out = append(out, t)
+	}
+	return out
 }
 
 // PrimaryStorageMount returns the configured primary storage mount path, or "" if unset.

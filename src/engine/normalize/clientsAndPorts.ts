@@ -90,6 +90,40 @@ export function inferDeviceProfile(
 
   // Specific appliances before vendor and general text hints
   const appliance = (kind: DeviceKind, model: string) => ({ kind, zone: "iot" as const, model, smartName: model });
+  const haierMatch = s.match(/\buplus-haier-([a-z0-9]{2,8})(?:-[a-z0-9]+)*/);
+  if (haierMatch) {
+    const code = haierMatch[1].toUpperCase();
+    if (code === "AC") return appliance("ac", tr("海尔智能空调"));
+    return appliance("appliance", tr("海尔智家设备 ({0})", code));
+  }
+  const aupuMatch = s.match(/\baupu-bhf_light(?:-([a-z0-9]+))?/);
+  if (aupuMatch) {
+    return appliance("ceiling-light", aupuMatch[1] ? tr("奥普智能浴霸 {0}", aupuMatch[1].toUpperCase()) : tr("奥普智能浴霸"));
+  }
+  const chuangmiPlugMatch = s.match(/\bchuangmi-plug(?:-([a-z0-9]+))?/);
+  if (chuangmiPlugMatch) {
+    const ver = (chuangmiPlugMatch[1] || "").toLowerCase();
+    if (ver === "212a01") return appliance("smart-plug", tr("米家智能插座 2 ({0})", "212a01"));
+    return appliance("smart-plug", ver ? tr("创米智能插座 ({0})", ver) : tr("创米智能插座"));
+  }
+  const orviboMatch = s.match(/\borvibo[-_]?(s30[a-z0-9]*)/);
+  if (orviboMatch) {
+    return appliance("smart-plug", orviboMatch[1] ? tr("欧瑞博智能插座 {0}", orviboMatch[1].toUpperCase()) : tr("欧瑞博智能插座"));
+  }
+  const daikinMatch = s.match(/\b(dta117[a-z0-9]*)/);
+  if (daikinMatch) {
+    return appliance("ac", tr("大金中央空调网关 ({0})", daikinMatch[1].toUpperCase()));
+  }
+  const batCamMatch = s.match(/\bxmitech[-_]?batcam(?:[-_]?([a-z0-9]+))?/);
+  if (batCamMatch) {
+    const label = batCamMatch[1] ? tr("电池摄像机 ({0})", batCamMatch[1].toUpperCase()) : tr("电池摄像机");
+    return { kind: "camera", zone: "iot", model: tr("电池摄像机"), smartName: label };
+  }
+  const cvteMatch = s.match(/\b(sc-ai[0-9]+[a-z0-9]*)/);
+  if (cvteMatch) {
+    const label = tr("视源智能终端 {0}", cvteMatch[1].toUpperCase());
+    return { kind: "tv", zone: "internal", model: label, smartName: label };
+  }
   if (/\bmidea[._-]dc(?=[._\s-]|$)/.test(s)) return appliance("dryer", tr("美的干衣机"));
   if (/\bmidea[._-]db(?=[._\s-]|$)/.test(s)) return appliance("washer", tr("美的滚筒洗衣机"));
   if (/\bmidea[._-]ac(?=[._\s-]|$)/.test(s)) return appliance("ac", tr("美的智能空调"));
@@ -149,11 +183,25 @@ export function inferDeviceProfile(
   if (/plug|插座|orvibo/.test(s)) return { kind: "smart-plug", zone: "iot", model: /orvibo/.test(s) ? tr("智能计量插座") : tr("米家智能计量插座") };
   if (/监控中心|\bmonitor\b|prometheus|grafana/.test(s)) return { kind: "pc-tower", zone: "internal", model: oui.vendorName };
   if (/camera|batcam|ipcam|chuangmi|摄像|华来|监控/.test(s) || macUp.startsWith("CC:D8:43")) {
+    const isBattery = /batcam|battery\s*camera/.test(s);
+    const isChuangmi = /chuangmi|小白/.test(s);
     return {
       kind: "camera",
       zone: "iot",
-      model: s.includes("华来") ? tr("华来智能摄像机") : macUp.startsWith("CC:D8:43") ? tr("米家智能摄像机") : tr("智能摄像机"),
-      smartName: macUp.startsWith("CC:D8:43") ? tr("米家智能摄像机") : tr("创米小白摄像头"),
+      model: isBattery
+        ? tr("电池摄像机")
+        : s.includes("华来")
+          ? tr("华来智能摄像机")
+          : macUp.startsWith("CC:D8:43")
+            ? tr("米家智能摄像机")
+            : tr("智能摄像机"),
+      smartName: isBattery
+        ? tr("电池摄像机")
+        : macUp.startsWith("CC:D8:43")
+          ? tr("米家智能摄像机")
+          : isChuangmi
+            ? tr("创米小白摄像头")
+            : tr("智能摄像机"),
     };
   }
   if (/lx04|86v1|触屏音箱|智能屏|家庭屏|homehub|echo show/.test(s)) {
@@ -181,6 +229,14 @@ export function inferDeviceProfile(
   }
   if (oui.vendorId === "apple") return { kind: "iphone", zone: "internal", model: oui.vendorName };
   return { kind: "pc-tower", zone: "internal", model: oui.vendorName };
+}
+
+function isRawClientHostname(hostname: string, ip: string): boolean {
+  const s = hostname.trim();
+  if (!s || s === "*" || s === "-" || s === ip) return true;
+  const low = s.toLowerCase();
+  if (["iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown"].includes(low)) return true;
+  return /^(?:uplus-haier-|aupu-bhf_light|chuangmi-plug|orvibo-|dta117|xmitech-batcam|sc-ai|midea_|android-dhcp-|guangzhou shiyuan electronic|gd midea air-conditioning|qingdao haier technology|daikin air-conditioning|beijing xiaomi mobile|espressif|ieee registration authority|nintendo co|telrad|msft )/i.test(s);
 }
 
 function formatPortBackhaul(portId: string, speedMbps: number): string {
@@ -235,15 +291,19 @@ export function normalizeClients(
     const alias = typeof c.alias === "string" && c.alias ? c.alias : undefined;
     const model = typeof c.model === "string" ? c.model.trim() : "";
     const rawDisplay = alias || hostname || ip;
-    let inferred = inferDeviceProfile(model || rawDisplay, model ? "" : hostname, mac, ip);
+    let inferred = inferDeviceProfile(rawDisplay, hostname, mac, ip);
     if (cleanStr(c.role).toLowerCase() === "switch") {
       inferred = { kind: "network-switch", zone: "internal", model: tr("网络交换机") };
-    } else if (model && ["pc-tower", "iot", "appliance"].includes(inferred.kind)) {
-      const fallback = inferDeviceProfile(rawDisplay, hostname, mac, ip);
-      if (fallback.kind !== "pc-tower") inferred = fallback;
+    } else if (model && !inferred.smartName && inferred.kind === "pc-tower") {
+      const byModel = inferDeviceProfile(model, "", mac, ip);
+      if (byModel.kind !== "pc-tower" || byModel.model !== inferred.model) inferred = byModel;
     }
+    const discoveredName = cleanStr(c.discoveredName);
     const displayName =
-      alias || (hostname && hostname !== ip ? hostname : inferred.smartName || ip || model || mac);
+      alias ||
+      (discoveredName && !isRawClientHostname(discoveredName, ip) ? discoveredName : "") ||
+      (inferred.smartName && isRawClientHostname(hostname, ip) ? inferred.smartName : "") ||
+      (hostname && hostname !== ip ? hostname : cleanStr(c.displayName) || inferred.smartName || ip || model || mac);
 
     const band: AccessBand | undefined =
       c.band === "wired" || c.band === "5g" || c.band === "2.4g" || c.band === "iot" || c.band === "vpn"

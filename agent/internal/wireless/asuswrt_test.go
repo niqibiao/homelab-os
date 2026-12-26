@@ -129,6 +129,12 @@ Bedroom-Plug>02:00:00:AA:00:01>0>70>>>>><Example Vendor Corp>02:00:00:AA:00:02>0
 	if s1.Model != "Smart Plug" {
 		t.Fatalf("s1.Model = %q, want Smart Plug", s1.Model)
 	}
+	if !snap.Hints["02:00:00:AA:00:01"].CustomExplicit {
+		t.Fatal("expected user-defined custom_clientlist name to set CustomExplicit=true")
+	}
+	if snap.Hints["02:00:00:AA:00:02"].CustomExplicit {
+		t.Fatal("expected vendorclass copy in custom_clientlist to set CustomExplicit=false")
+	}
 
 	// Station 2: 5G, custom_clientlist equals vendorclass so real DHCP hostname wins; per-antenna RSSI fallback.
 	s2 := snap.Stations["02:00:00:AA:00:02"]
@@ -194,5 +200,27 @@ Maximum Tx Power Target (chanspec:0xe02a):	24.00
 	}
 	if radios[0].ClientsCount != 9 || radios[1].ClientsCount != 4 || radios[1].FreqGHz != "5.180 GHz" {
 		t.Fatalf("unexpected radios: %+v", radios)
+	}
+}
+
+func TestParseRouterHints_RawAndTruncatedVendorNotExplicit(t *testing.T) {
+	sections := map[string]string{
+		"DNSMASQ_LEASES": "3600 02:00:00:cc:00:01 192.0.2.41 SC-AI15 *\n" +
+			"3600 02:00:00:cc:00:02 192.0.2.42 aupu-bhf_light-se2_mibt0001 *\n" +
+			"3600 02:00:00:cc:00:03 192.0.2.43 user-desk *\n",
+		"CUSTOM_CLIENTLIST": "Guangzhou Shiyuan Electronic Te>02:00:00:CC:00:01>0>0>>>>>" +
+			"<aupu-bhf_light-se2_mibt0001>02:00:00:CC:00:02>0>0>>>>>" +
+			"<Studio-Box>02:00:00:CC:00:03>0>0>>>>>",
+		"NMP_CL_JSON": `{"02:00:00:CC:00:01":{"name":"SC-AI15","vendor":"Guangzhou Shiyuan Electronic Technology Company Limited","vendorclass":""}}`,
+	}
+	hints, _ := parseRouterHints(sections)
+	if h := hints["02:00:00:CC:00:01"]; h.Hostname != "SC-AI15" || h.CustomExplicit {
+		t.Fatalf("truncated vendor should defer to dhcp hostname and CustomExplicit=false: %+v", h)
+	}
+	if h := hints["02:00:00:CC:00:02"]; h.CustomExplicit {
+		t.Fatalf("raw protocol name in custom_clientlist must not be explicit: %+v", h)
+	}
+	if h := hints["02:00:00:CC:00:03"]; h.Hostname != "Studio-Box" || !h.CustomExplicit {
+		t.Fatalf("real user custom name should win with CustomExplicit=true: %+v", h)
 	}
 }
