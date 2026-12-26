@@ -235,7 +235,7 @@ function isRawClientHostname(hostname: string, ip: string): boolean {
   const s = hostname.trim();
   if (!s || s === "*" || s === "-" || s === ip) return true;
   const low = s.toLowerCase();
-  if (["iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown"].includes(low)) return true;
+  if (["iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown", "wps access point"].includes(low)) return true;
   return /^(?:uplus-haier-|aupu-bhf_light|chuangmi-plug|orvibo-|dta117|xmitech-batcam|sc-ai|midea_|android-dhcp-|guangzhou shiyuan electronic|gd midea air-conditioning|qingdao haier technology|daikin air-conditioning|beijing xiaomi mobile|espressif|ieee registration authority|nintendo co|telrad|msft )/i.test(s);
 }
 
@@ -299,10 +299,12 @@ export function normalizeClients(
       if (byModel.kind !== "pc-tower" || byModel.model !== inferred.model) inferred = byModel;
     }
     const discoveredName = cleanStr(c.discoveredName);
+    const rawHost = isRawClientHostname(hostname, ip);
     const displayName =
       alias ||
+      (!rawHost && hostname && hostname !== ip ? hostname : "") ||
       (discoveredName && !isRawClientHostname(discoveredName, ip) ? discoveredName : "") ||
-      (inferred.smartName && isRawClientHostname(hostname, ip) ? inferred.smartName : "") ||
+      (inferred.smartName && rawHost ? inferred.smartName : "") ||
       (hostname && hostname !== ip ? hostname : cleanStr(c.displayName) || inferred.smartName || ip || model || mac);
 
     const band: AccessBand | undefined =

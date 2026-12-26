@@ -62,6 +62,9 @@ test("device fingerprinting formats public protocol hostnames and preserves cust
       { mac: syn("1C:2F:A2", 8), ip: "192.0.2.97", hostname: "SC-AI15", model: "CVTE Smart Terminal SC-AI15", online: true, band: "5g" },
       { mac: syn("1C:8E:2A", 9), ip: "192.0.2.98", hostname: "alex-phone", model: "Apple, Inc.", online: true, band: "5g" },
       { mac: "02:00:00:00:00:31", ip: "192.0.2.99", hostname: "iPhone", discoveredName: "Demo-iPhone", model: "Apple iPhone", online: true, band: "5g" },
+      { mac: "02:00:00:00:00:01", ip: "192.0.2.100", hostname: "Primary Router", discoveredName: "WPS Access Point", model: "Router", online: true, band: "wired" },
+      { mac: "02:00:00:00:00:02", ip: "192.0.2.101", hostname: "Workstation", discoveredName: "WORKSTATION-NB", model: "PC", online: true, band: "wired" },
+      { mac: "02:00:00:00:00:03", ip: "192.0.2.102", hostname: "iPhone", discoveredName: "WPS Access Point", model: "Apple iPhone", online: true, band: "5g" },
     ],
   };
 
@@ -79,6 +82,9 @@ test("device fingerprinting formats public protocol hostnames and preserves cust
   assert.equal(byIpZh["192.0.2.98"].name, "alex-phone");
   assert.equal(byIpZh["192.0.2.98"].model, "Apple, Inc.");
   assert.equal(byIpZh["192.0.2.99"].name, "Demo-iPhone");
+  assert.equal(byIpZh["192.0.2.100"].name, "Primary Router");
+  assert.equal(byIpZh["192.0.2.101"].name, "Workstation");
+  assert.equal(byIpZh["192.0.2.102"].name, "iPhone");
 
   activateLang("en", EN);
   try {

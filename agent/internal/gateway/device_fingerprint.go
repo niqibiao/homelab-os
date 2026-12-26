@@ -69,7 +69,7 @@ func IsRawOrGenericClientName(name string) bool {
 	}
 	low := strings.ToLower(s)
 	switch low {
-	case "iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown":
+	case "iphone", "ipad", "watch", "mac", "apple", "android", "pc", "unknown", "wps access point":
 		return true
 	}
 	for _, prefix := range []string{

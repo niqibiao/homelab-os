@@ -544,7 +544,7 @@ func buildClientsAndIPv4Maps(
 			if ph, ok := a.sub.lanDisc.LookupProtoHint(c.IP, now); ok {
 				protoName = ph.Name
 				protoModel = ph.Model
-				if ph.Name != "" && !gw.IsRawOrGenericClientName(ph.Name) {
+				if !customExplicit && gw.IsRawOrGenericClientName(c.Hostname) && ph.Name != "" && !gw.IsRawOrGenericClientName(ph.Name) {
 					c.DiscoveredName = ph.Name
 				}
 			}
